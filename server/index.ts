@@ -649,9 +649,12 @@ export function createAppServer(options: {
   // Serve built frontend in production
   const distDir = path.resolve(__dirname, "..", "dist");
   if (options.serveStatic !== false && fs.existsSync(distDir)) {
-    app.use(express.static(distDir, { maxAge: "1h", index: false }));
-    app.get("/{*splat}", (_req, res) => {
-      res.sendFile(path.join(distDir, "index.html"));
+    app.use(express.static(distDir, { maxAge: "1h", index: "index.html" }));
+    app.get("/{*splat}", (req, res, next) => {
+      if (req.path.startsWith("/api/") || req.path.startsWith("/socket.io/")) {
+        return next();
+      }
+      res.sendFile("index.html", { root: distDir });
     });
   }
 
