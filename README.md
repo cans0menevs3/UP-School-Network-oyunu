@@ -23,6 +23,25 @@ UP School'un **Birbirini Geliştiren Kadınlar 2027** açılış etkinliği içi
 
 ---
 
+## Moderatör Erişim Kodları Yönetimi (Sunucu Taraflı)
+
+Moderatör erişim kodları **asla** frontend kaynak kodunda saklanmaz; sunucuda yalnızca `scrypt` hash olarak `server/moderator-codes.json` (`.gitignore` içinde) dosyasında veya `MODERATOR_ACCESS_CODES` ortam değişkeninde doğrulanır.
+
+```bash
+# Tanımlı moderatör kodlarını (etiket & durum) listele
+npm run mod:list
+
+# Yeni bir moderatör / ekip üyesi için benzersiz erişim kodu üret
+npm run mod:add "Ekip Üyesi 1"
+
+# Bir moderatör kodunu sunucuyu yeniden başlatmadan anında iptal et
+npm run mod:revoke <kod-id>
+```
+
+> Bulut dağıtımında `MODERATOR_ACCESS_CODES="Ekip1:UPS-XXXX-XXXX,Ekip2:UPS-YYYY-YYYY"` ortam değişkeni de kullanılabilir.
+
+---
+
 ## Kurulum ve Yerel Çalıştırma
 
 > Bu projede Node.js v20+ gereklidir. (Mevcut bilgisayarda portable Node.js `C:\Users\Cansu\AppData\Local\Programs\nodejs-portable` yolunda kuruludur.)

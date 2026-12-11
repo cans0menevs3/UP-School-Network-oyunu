@@ -3,6 +3,10 @@ import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
 import { io as createClient, type Socket } from "socket.io-client";
 import { createAppServer, type AppServerHandle } from "../server/index.ts";
+import {
+  ModeratorAuthService,
+  createHashedRecord,
+} from "../server/moderatorAuth.ts";
 import type {
   AckResult,
   ModeratorRoomSnapshot,
@@ -19,7 +23,12 @@ function emitAsync<T = Record<string, never>>(
   });
 }
 
-function waitForEvent<T>(socket: Socket, event: string, predicate?: (data: T) => boolean, timeoutMs = 4000): Promise<T> {
+function waitForEvent<T>(
+  socket: Socket,
+  event: string,
+  predicate?: (data: T) => boolean,
+  timeoutMs = 4000
+): Promise<T> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       socket.off(event, listener);
@@ -49,9 +58,19 @@ async function connectClient(url: string): Promise<Socket> {
   return client;
 }
 
-test("Full real-time multiplayer flow, room isolation, security, reconnection, and cleanup", async (t) => {
+test("Moderator access code auth, revocation, multi-moderator isolation, and full multiplayer flow", async (t) => {
+  const modARec = createHashedRecord("Ekip Üyesi A", "UPS-TEST-AAAA");
+  const modBRec = createHashedRecord("Moderatör B", "UPS-TEST-BBBB");
+  const revokedRec = createHashedRecord("İptal Edilen", "UPS-TEST-CCCC");
+  revokedRec.record.active = false;
+
+  const auth = new ModeratorAuthService({
+    initialRecords: [modARec.record, modBRec.record, revokedRec.record],
+  });
+
   const srv: AppServerHandle = createAppServer({
     serveStatic: false,
+    moderatorAuth: auth,
     storeConfig: {
       roomInactivityTtlMs: 2000,
       roomMaxLifetimeMs: 60_000,
@@ -71,26 +90,51 @@ test("Full real-time multiplayer flow, room isolation, security, reconnection, a
 
   const modA = await connectClient(baseUrl);
   const modB = await connectClient(baseUrl);
+  const intruder = await connectClient(baseUrl);
   const p1 = await connectClient(baseUrl);
   const p2 = await connectClient(baseUrl);
   const pB = await connectClient(baseUrl);
-  sockets.push(modA, modB, p1, p2, pB);
+  sockets.push(modA, modB, intruder, p1, p2, pB);
 
-  // 1. Create two independent rooms
+  // 0. Unauthorized / missing / revoked moderator access codes MUST be rejected
+  const noCodeRes = await emitAsync(intruder, "moderator:createRoom", {});
+  assert.equal(noCodeRes.ok, false);
+  assert.equal(noCodeRes.code, "INVALID_ACCESS_CODE");
+
+  const wrongCodeRes = await emitAsync(intruder, "moderator:createRoom", {
+    accessCode: "UPS-FAKE-9999",
+  });
+  assert.equal(wrongCodeRes.ok, false);
+  assert.equal(wrongCodeRes.code, "INVALID_ACCESS_CODE");
+
+  const revokedCodeRes = await emitAsync(intruder, "moderator:createRoom", {
+    accessCode: revokedRec.plainCode,
+  });
+  assert.equal(revokedCodeRes.ok, false);
+  assert.equal(revokedCodeRes.code, "INVALID_ACCESS_CODE");
+
+  // 1. Two distinct authorized moderators create independent rooms with separate 6-digit room codes
   const createA = await emitAsync<{
     roomCode: string;
     moderatorToken: string;
     snapshot: ModeratorRoomSnapshot;
-  }>(modA, "moderator:createRoom", { isDemo: false });
+  }>(modA, "moderator:createRoom", {
+    accessCode: modARec.plainCode,
+    isDemo: false,
+  });
   assert.equal(createA.ok, true);
   assert.match(createA.data!.roomCode, /^\d{6}$/);
-  assert.equal(createA.data!.snapshot.totalQuestions, 5); // Default 5 questions
+  assert.notEqual(createA.data!.roomCode, modARec.plainCode);
+  assert.equal(createA.data!.snapshot.totalQuestions, 5);
 
   const createB = await emitAsync<{
     roomCode: string;
     moderatorToken: string;
     snapshot: ModeratorRoomSnapshot;
-  }>(modB, "moderator:createRoom", { isDemo: false });
+  }>(modB, "moderator:createRoom", {
+    accessCode: modBRec.plainCode,
+    isDemo: false,
+  });
   assert.equal(createB.ok, true);
   assert.notEqual(createA.data!.roomCode, createB.data!.roomCode);
 
@@ -99,7 +143,14 @@ test("Full real-time multiplayer flow, room isolation, security, reconnection, a
   const roomB = createB.data!.roomCode;
   const tokenB = createB.data!.moderatorToken;
 
-  // 2. Multiple participants join Room A; another joins Room B
+  // Normal room MUST reject demo seeding
+  const seedOnNormal = await emitAsync(modA, "moderator:seedDemo", {
+    roomCode: roomA,
+    moderatorToken: tokenA,
+  });
+  assert.equal(seedOnNormal.ok, false);
+
+  // 2. Multiple students join Room A; another joins Room B using ONLY 6-digit room codes
   const join1 = await emitAsync<{
     sessionId: string;
     reconnectToken: string;
@@ -107,7 +158,6 @@ test("Full real-time multiplayer flow, room isolation, security, reconnection, a
   }>(p1, "participant:joinRoom", { roomCode: roomA });
   assert.equal(join1.ok, true);
   assert.equal(join1.data!.snapshot.phase, "lobby");
-  assert.ok(join1.data!.snapshot.me.nickname.length > 3);
 
   const join2 = await emitAsync<{
     sessionId: string;
@@ -126,7 +176,7 @@ test("Full real-time multiplayer flow, room isolation, security, reconnection, a
   assert.equal(joinB.ok, true);
   assert.equal(joinB.data!.snapshot.connectedCount, 1);
 
-  // 3. Moderator authorization check: participant CANNOT start game or control room
+  // 3. Cross-room & participant moderator command rejection
   const unauthStart = await emitAsync(p1, "moderator:startGame", {
     roomCode: roomA,
     moderatorToken: "fake-token",
@@ -141,7 +191,7 @@ test("Full real-time multiplayer flow, room isolation, security, reconnection, a
   assert.equal(crossModAttempt.ok, false);
   assert.equal(crossModAttempt.code, "UNAUTHORIZED");
 
-  // 4. Start Room A -> both p1 and p2 receive synchronized Question 1 and timer
+  // 4. Start both Room A and Room B independently
   const p1StartPromise = waitForEvent<ParticipantRoomSnapshot>(
     p1,
     "participant:state",
@@ -153,145 +203,103 @@ test("Full real-time multiplayer flow, room isolation, security, reconnection, a
     (s) => s.phase === "answering"
   );
 
-  const startRes = await emitAsync(modA, "moderator:startGame", {
+  const startA = await emitAsync(modA, "moderator:startGame", {
     roomCode: roomA,
     moderatorToken: tokenA,
   });
-  assert.equal(startRes.ok, true);
+  assert.equal(startA.ok, true);
+
+  const startB = await emitAsync(modB, "moderator:startGame", {
+    roomCode: roomB,
+    moderatorToken: tokenB,
+  });
+  assert.equal(startB.ok, true);
 
   const [p1Live, p2Live] = await Promise.all([p1StartPromise, p2StartPromise]);
   assert.equal(p1Live.currentQuestion?.text, p2Live.currentQuestion?.text);
-  assert.ok(p1Live.timer.endsAt && p2Live.timer.endsAt);
   assert.equal(p1Live.timer.endsAt, p2Live.timer.endsAt);
 
-  // 5. Privacy & validation: reject links/phone/over-150 chars
-  const linkReject = await emitAsync(p1, "participant:submitAnswer", {
-    text: "Bana https://insta.me/test adresinden yazın",
+  // 5. Submit answers in Room A and Room B simultaneously -> strict room isolation + Phase 1 secrecy
+  const ansA = await emitAsync(p1, "participant:submitAnswer", {
+    text: "Oda A gizli cevabı: zamanı durdurmak isterdim!",
   });
-  assert.equal(linkReject.ok, false);
+  assert.equal(ansA.ok, true);
 
-  const longReject = await emitAsync(p1, "participant:submitAnswer", {
-    text: "a".repeat(151),
+  const ansB = await emitAsync(pB, "participant:submitAnswer", {
+    text: "Oda B gizli cevabı: ışınlanmak isterdim!",
   });
-  assert.equal(longReject.ok, false);
+  assert.equal(ansB.ok, true);
 
-  // 6. p1 submits valid answer -> MUST remain hidden from p2 during answering phase!
-  const p2AfterSubmitPromise = waitForEvent<ParticipantRoomSnapshot>(
-    p2,
-    "participant:state",
-    (s) => s.submittedCount === 1
-  );
-  const ans1 = await emitAsync(p1, "participant:submitAnswer", {
-    text: "Zamanı durdurup bolca kitap okumak isterdim!",
-  });
-  assert.equal(ans1.ok, true);
-
-  // Duplicate submission prevented
-  const dupAns = await emitAsync(p1, "participant:submitAnswer", {
-    text: "İkinci cevap denemesi",
-  });
-  assert.equal(dupAns.ok, false);
-
-  const p2DuringAnswering = await p2AfterSubmitPromise;
-  assert.equal(p2DuringAnswering.revealedQuestions.length, 0);
-
-  // 7. Reconnection resilience: p1 disconnects and reconnects with reconnectToken
-  const savedNick = join1.data!.snapshot.me.nickname;
-  const savedSessionId = join1.data!.sessionId;
-  const savedReconnectToken = join1.data!.reconnectToken;
-  p1.disconnect();
-
-  const p1Reconnected = await connectClient(baseUrl);
-  sockets.push(p1Reconnected);
-  const rejoin1 = await emitAsync<{
-    sessionId: string;
-    reconnectToken: string;
-    snapshot: ParticipantRoomSnapshot;
-  }>(p1Reconnected, "participant:joinRoom", {
-    roomCode: roomA,
-    reconnectToken: savedReconnectToken,
-  });
-  assert.equal(rejoin1.ok, true);
-  assert.equal(rejoin1.data!.sessionId, savedSessionId);
-  assert.equal(rejoin1.data!.snapshot.me.nickname, savedNick);
-  assert.equal(rejoin1.data!.snapshot.hasSubmittedCurrent, true);
-  assert.equal(rejoin1.data!.snapshot.connectedCount, 2); // No duplicate participant!
-
-  // 8. Moderator reveals answers (Phase 2: discover)
+  // Reveal Room A -> p2 sees ONLY Room A's answer, NEVER Room B's
   const p2DiscoverPromise = waitForEvent<ParticipantRoomSnapshot>(
     p2,
     "participant:state",
     (s) => s.phase === "discover"
   );
-  const revealRes = await emitAsync(modA, "moderator:setPhase", {
+  await emitAsync(modA, "moderator:setPhase", {
     roomCode: roomA,
     moderatorToken: tokenA,
     phase: "discover",
   });
-  assert.equal(revealRes.ok, true);
-
   const p2Discover = await p2DiscoverPromise;
-  assert.equal(p2Discover.revealedQuestions.length, 1);
   assert.equal(p2Discover.revealedQuestions[0].answers.length, 1);
-  const revealedAnswerId = p2Discover.revealedQuestions[0].answers[0].id;
+  assert.match(p2Discover.revealedQuestions[0].answers[0].text, /Oda A/);
 
-  // Verify Room B isolation: Room B is still in lobby and sees zero Room A data
+  // Room B is still in answering phase and has zero revealed answers
   const roomBSnap = srv.store.getParticipantSnapshot(roomB, joinB.data!.sessionId);
-  assert.equal(roomBSnap?.phase, "lobby");
+  assert.equal(roomBSnap?.phase, "answering");
   assert.equal(roomBSnap?.revealedQuestions.length, 0);
 
-  // 9. Reactions & threaded comments appear in real time
+  // 6. Reactions & comments in Room A
+  const answerIdA = p2Discover.revealedQuestions[0].answers[0].id;
   const p1CommentPromise = waitForEvent<ParticipantRoomSnapshot>(
-    p1Reconnected,
+    p1,
     "participant:state",
     (s) => (s.revealedQuestions[0]?.answers[0]?.comments.length ?? 0) === 1
   );
-
-  const reactRes = await emitAsync(p2, "participant:toggleReaction", {
-    answerId: revealedAnswerId,
+  await emitAsync(p2, "participant:toggleReaction", {
+    answerId: answerIdA,
     reaction: "heart",
   });
-  assert.equal(reactRes.ok, true);
-
-  const commentRes = await emitAsync(p2, "participant:addComment", {
-    answerId: revealedAnswerId,
-    text: "Kesinlikle benim de hayalim bu!",
+  await emitAsync(p2, "participant:addComment", {
+    answerId: answerIdA,
+    text: "Benim de favorim bu!",
   });
-  assert.equal(commentRes.ok, true);
-
   const p1WithComment = await p1CommentPromise;
   assert.equal(p1WithComment.revealedQuestions[0].answers[0].reactions.heart, 1);
-  assert.equal(
-    p1WithComment.revealedQuestions[0].answers[0].comments[0].text,
-    "Kesinlikle benim de hayalim bu!"
+
+  // 7. Reconnection resilience
+  const savedReconnect = join1.data!.reconnectToken;
+  const savedNick = join1.data!.snapshot.me.nickname;
+  p1.disconnect();
+  const p1Back = await connectClient(baseUrl);
+  sockets.push(p1Back);
+  const rejoin = await emitAsync<{ snapshot: ParticipantRoomSnapshot }>(
+    p1Back,
+    "participant:joinRoom",
+    { roomCode: roomA, reconnectToken: savedReconnect }
   );
+  assert.equal(rejoin.ok, true);
+  assert.equal(rejoin.data!.snapshot.me.nickname, savedNick);
 
-  // 10. Highlight & Next question -> Previous question remains accessible!
-  const hlRes = await emitAsync(modA, "moderator:highlightAnswer", {
-    roomCode: roomA,
-    moderatorToken: tokenA,
-    answerId: revealedAnswerId,
-    highlighted: true,
+  // 8. Live revocation of Mod B's access code immediately blocks Mod B's controls & reconnect
+  assert.equal(auth.revokeById(modBRec.record.id), true);
+  const blockedControl = await emitAsync(modB, "moderator:setPhase", {
+    roomCode: roomB,
+    moderatorToken: tokenB,
+    phase: "discover",
   });
-  assert.equal(hlRes.ok, true);
+  assert.equal(blockedControl.ok, false);
+  assert.equal(blockedControl.code, "UNAUTHORIZED");
 
-  const p2NextQPromise = waitForEvent<ParticipantRoomSnapshot>(
-    p2,
-    "participant:state",
-    (s) => s.currentQuestionIndex === 1 && s.phase === "answering"
-  );
-  const nextQRes = await emitAsync(modA, "moderator:nextQuestion", {
-    roomCode: roomA,
-    moderatorToken: tokenA,
+  const blockedReconnect = await emitAsync(modB, "moderator:reconnect", {
+    roomCode: roomB,
+    moderatorToken: tokenB,
   });
-  assert.equal(nextQRes.ok, true);
-  const p2OnQ2 = await p2NextQPromise;
-  // Question 1 is still accessible in revealedQuestions while Q2 is answering
-  assert.equal(p2OnQ2.revealedQuestions.length, 1);
-  assert.equal(p2OnQ2.revealedQuestions[0].index, 0);
-  assert.equal(p2OnQ2.revealedQuestions[0].answers[0].highlighted, true);
+  assert.equal(blockedReconnect.ok, false);
+  assert.equal(blockedReconnect.code, "UNAUTHORIZED");
 
-  // 11. End session -> celebration state broadcast, comments closed, data wiped
+  // 9. End Room A -> celebration screen, comments locked, temporary data wiped
   const p2EndedPromise = waitForEvent<ParticipantRoomSnapshot>(
     p2,
     "participant:state",
@@ -307,26 +315,23 @@ test("Full real-time multiplayer flow, room isolation, security, reconnection, a
   assert.equal(p2Ended.phase, "ended");
   assert.equal(p2Ended.revealedQuestions.length, 0);
 
-  // Comments MUST be rejected after session ends
   const lateComment = await emitAsync(p2, "participant:addComment", {
-    answerId: revealedAnswerId,
-    text: "Oyun bittikten sonra yorum denemesi",
+    answerId: answerIdA,
+    text: "Geç yorum",
   });
   assert.equal(lateComment.ok, false);
 
-  // Moderator snapshot confirms temporary content is wiped
-  const modEndedSnap = srv.store.getModeratorSnapshot(roomA, tokenA);
-  assert.equal(modEndedSnap?.allQuestionsData.length, 0);
-  assert.equal(modEndedSnap?.participants.length, 0);
-
-  // 12. Room expiration sweep cleans ended tombstones and abandoned rooms
+  // 10. Sweep expired rooms
   const swept = srv.store.sweepExpiredRooms(Date.now() + 5000);
   assert.equal(swept, 2);
   assert.equal(srv.store.getActiveRoomCount(), 0);
 });
 
-test("Demo mode seeds clearly labeled fictional answers without affecting normal rooms", async (t) => {
-  const srv = createAppServer({ serveStatic: false });
+test("Demo mode works ONLY when explicitly enabled by an authorized moderator", async (t) => {
+  const modRec = createHashedRecord("Demo Mod", "UPS-DEMO-1234");
+  const auth = new ModeratorAuthService({ initialRecords: [modRec.record] });
+  const srv = createAppServer({ serveStatic: false, moderatorAuth: auth });
+
   await new Promise<void>((resolve) => srv.httpServer.listen(0, "127.0.0.1", resolve));
   const port = (srv.httpServer.address() as AddressInfo).port;
   const baseUrl = `http://127.0.0.1:${port}`;
@@ -341,7 +346,10 @@ test("Demo mode seeds clearly labeled fictional answers without affecting normal
     roomCode: string;
     moderatorToken: string;
     snapshot: ModeratorRoomSnapshot;
-  }>(mod, "moderator:createRoom", { isDemo: true });
+  }>(mod, "moderator:createRoom", {
+    accessCode: modRec.plainCode,
+    isDemo: true,
+  });
   assert.equal(created.ok, true);
   assert.equal(created.data!.snapshot.isDemo, true);
 

@@ -6,6 +6,7 @@ interface CountdownTimerProps {
   timer: RoomTimerState;
   clockOffsetMs: number;
   compact?: boolean;
+  large?: boolean;
   phaseLabel?: string;
 }
 
@@ -13,6 +14,7 @@ export default function CountdownTimer({
   timer,
   clockOffsetMs,
   compact = false,
+  large = false,
   phaseLabel,
 }: CountdownTimerProps) {
   const [remainingMs, setRemainingMs] = useState(timer.remainingMs);
@@ -58,12 +60,44 @@ export default function CountdownTimer({
     ? "bg-rose-500"
     : isWarning
     ? "bg-amber-500"
-    : "bg-gradient-to-r from-[#0B4CF5] to-sky-400";
+    : "bg-[#0B4CF5]";
+
+  if (large) {
+    const numberColor = timer.paused
+      ? "text-amber-600"
+      : isUrgent
+      ? "text-rose-600 animate-pulse"
+      : isWarning
+      ? "text-amber-600"
+      : "text-[#0B4CF5]";
+
+    return (
+      <div className="space-y-3 text-center">
+        <div
+          className={`font-display text-5xl font-extrabold tracking-tight tabular-nums sm:text-6xl ${numberColor}`}
+        >
+          {formatted}
+        </div>
+        {timer.paused && (
+          <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-700">
+            <PauseCircle className="h-3.5 w-3.5" />
+            Duraklatıldı
+          </span>
+        )}
+        <div className="mx-auto h-2 w-full max-w-md overflow-hidden rounded-full bg-slate-100">
+          <div
+            className={`h-full rounded-full transition-all duration-300 ${barColor}`}
+            style={{ width: `${Math.round(progress * 100)}%` }}
+          />
+        </div>
+      </div>
+    );
+  }
 
   if (compact) {
     return (
       <div
-        className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-extrabold tabular-nums transition-colors ${badgeTone}`}
+        className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-extrabold tabular-nums transition-colors ${badgeTone}`}
         aria-live="off"
       >
         {timer.paused ? (
@@ -73,7 +107,7 @@ export default function CountdownTimer({
         )}
         <span>{formatted}</span>
         {timer.paused && (
-          <span className="ml-0.5 text-[11px] font-bold">Duraklatıldı</span>
+          <span className="text-[11px] font-bold">Duraklatıldı</span>
         )}
       </div>
     );
@@ -82,7 +116,7 @@ export default function CountdownTimer({
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-bold tracking-wide text-slate-500 uppercase">
+        <span className="text-xs font-bold text-slate-500">
           {phaseLabel || "Kalan Süre"}
         </span>
         <div
@@ -94,13 +128,10 @@ export default function CountdownTimer({
             <Clock className="h-4 w-4 shrink-0" />
           )}
           <span>{formatted}</span>
-          {timer.paused && (
-            <span className="text-[11px] font-bold">• Duraklatıldı</span>
-          )}
         </div>
       </div>
 
-      <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+      <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
         <div
           className={`h-full rounded-full transition-all duration-300 ${barColor}`}
           style={{ width: `${Math.round(progress * 100)}%` }}

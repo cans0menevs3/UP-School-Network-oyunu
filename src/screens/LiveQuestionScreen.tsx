@@ -1,12 +1,5 @@
 import { useState } from "react";
-import {
-  CheckCircle2,
-  EyeOff,
-  History,
-  Send,
-  ShieldAlert,
-  Sparkles,
-} from "lucide-react";
+import { CheckCircle2, History, Send, ShieldAlert } from "lucide-react";
 import {
   ANSWER_SUBMITTED_MESSAGE,
   MAX_ANSWER_LENGTH,
@@ -44,7 +37,7 @@ export default function LiveQuestionScreen({
     if (submitting || state.hasSubmittedCurrent) return;
     const trimmed = text.trim();
     if (!trimmed) {
-      setError("Lütfen kısa bir cevap yaz.");
+      setError("Lütfen cevabını yaz.");
       return;
     }
 
@@ -54,7 +47,7 @@ export default function LiveQuestionScreen({
     setSubmitting(false);
 
     if (!res.ok) {
-      setError(res.error || "Cevabın gönderilemedi. Lütfen tekrar dene.");
+      setError(res.error || "Cevabın gönderilemedi.");
     } else {
       setText("");
     }
@@ -64,133 +57,83 @@ export default function LiveQuestionScreen({
   const remainingChars = MAX_ANSWER_LENGTH - text.length;
 
   return (
-    <div className="min-h-screen w-full bg-gradient-to-b from-[#EBF3FF] via-[#F4F8FF] to-white pb-12">
+    <div className="min-h-screen w-full bg-[#F6F9FF] pb-10">
       <BrandHeader
-        roomCode={state.roomCode}
-        connectedCount={state.connectedCount}
         isDemo={state.isDemo}
         connectionStatus={connectionStatus}
-        onLeave={onLeave}
-      />
-
-      <main className="mx-auto mt-4 w-full max-w-xl space-y-4 px-4 sm:mt-6 animate-fade-in">
-        {/* Identity + Question Progress Row */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="inline-flex items-center gap-2 rounded-full border border-blue-100 bg-white px-3 py-1 shadow-2xs">
+        rightSlot={
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F4F8FF] px-2.5 py-1 text-xs font-bold text-[#0B1F4B]">
             <AvatarBadge
               avatarId={state.me.avatarId}
               color={state.me.avatarColor}
               size="sm"
             />
-            <span className="text-xs font-bold text-[#0B1F4B]">
-              {state.me.nickname}
-            </span>
-          </div>
+            <span className="max-w-[120px] truncate">{state.me.nickname}</span>
+          </span>
+        }
+        onLeave={onLeave}
+      />
 
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#0B4CF5] px-3 py-1 text-xs font-extrabold text-white shadow-2xs">
-            <span>Aşama 1 • Cevapla</span>
-            <span className="opacity-70">|</span>
-            <span>
+      <main className="mx-auto mt-5 w-full max-w-lg space-y-4 px-4 animate-fade-in">
+        {/* Question & Countdown Card */}
+        <section className="rounded-3xl border border-blue-100 bg-white p-5 shadow-xs sm:p-6">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-bold text-[#0B4CF5]">
               Soru {qNumber} / {state.totalQuestions}
             </span>
-          </span>
-        </div>
+            <CountdownTimer
+              timer={state.timer}
+              clockOffsetMs={clockOffsetMs}
+              compact
+            />
+          </div>
 
-        {/* Question & Synchronized Countdown Card */}
-        <section className="rounded-3xl border border-blue-100 bg-white p-5 shadow-md shadow-blue-900/5 sm:p-6">
-          <CountdownTimer
-            timer={state.timer}
-            clockOffsetMs={clockOffsetMs}
-            phaseLabel="Cevaplama Süresi"
-          />
-
-          <h1 className="mt-5 font-display text-xl font-extrabold leading-snug text-[#0B1F4B] sm:text-2xl">
+          <h1 className="mt-4 font-display text-xl font-extrabold leading-snug text-[#0B1F4B] sm:text-2xl">
             {state.currentQuestion?.text}
           </h1>
-
-          <p className="mt-2.5 inline-flex items-center gap-1.5 text-xs font-medium text-slate-500">
-            <EyeOff className="h-3.5 w-3.5 text-[#0B4CF5]" />
-            <span>
-              Diğer katılımcıların cevapları süre bitene kadar gizli kalır.
-            </span>
-          </p>
         </section>
 
-        {/* Screen 5: Confirmation View OR Screen 4: Answer Input */}
+        {/* Submitted Confirmation OR Clean Answer Input */}
         {state.hasSubmittedCurrent ? (
-          <section className="rounded-3xl border border-emerald-200 bg-white p-6 text-center shadow-lg shadow-emerald-900/5 animate-pop-in">
-            <div className="mx-auto mb-3.5 flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-600">
-              <CheckCircle2 className="h-8 w-8" />
+          <section className="rounded-3xl border border-emerald-200 bg-white p-6 text-center shadow-xs animate-pop-in">
+            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-600">
+              <CheckCircle2 className="h-7 w-7" />
             </div>
 
-            <h2 className="font-display text-xl font-extrabold text-[#0B1F4B]">
+            <h2 className="font-display text-lg font-extrabold text-[#0B1F4B]">
               {ANSWER_SUBMITTED_MESSAGE}
             </h2>
 
             {state.myCurrentAnswerText && (
-              <div className="mt-4 rounded-2xl border border-blue-100 bg-[#F8FBFF] p-4 text-left">
-                <p className="text-[11px] font-bold tracking-wide text-slate-400 uppercase">
-                  Senin Cevabın
-                </p>
-                <p className="mt-1 text-sm font-medium text-[#0B1F4B]">
-                  {state.myCurrentAnswerText}
-                </p>
-              </div>
+              <p className="mt-3 rounded-2xl bg-[#F6F9FF] p-3.5 text-sm font-medium text-slate-700">
+                &ldquo;{state.myCurrentAnswerText}&rdquo;
+              </p>
             )}
 
-            <div className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-[#EBF3FF] px-4 py-1.5 text-xs font-bold text-[#0B4CF5]">
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>
-                Şu ana kadar {state.submittedCount} kişi cevabını gönderdi
-              </span>
-            </div>
-
             {state.revealedQuestions.length > 0 && onOpenPreviousQuestions && (
-              <div className="mt-4">
-                <button
-                  type="button"
-                  onClick={onOpenPreviousQuestions}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-white px-4 py-2 text-xs font-bold text-[#0B4CF5] transition hover:bg-[#F4F8FF]"
-                >
-                  <History className="h-3.5 w-3.5" />
-                  Önceki Soruların Cevaplarına Göz At
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={onOpenPreviousQuestions}
+                className="mt-4 inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-white px-4 py-2 text-xs font-bold text-[#0B4CF5] hover:bg-[#F4F8FF]"
+              >
+                <History className="h-3.5 w-3.5" />
+                Önceki Sorular
+              </button>
             )}
           </section>
         ) : state.me.restricted ? (
           <section className="rounded-3xl border border-amber-200 bg-amber-50 p-5 text-center">
-            <ShieldAlert className="mx-auto h-7 w-7 text-amber-600" />
+            <ShieldAlert className="mx-auto h-6 w-6 text-amber-600" />
             <p className="mt-2 text-sm font-bold text-amber-900">
-              Geçici olarak kısıtlı moddasın
-            </p>
-            <p className="mt-1 text-xs text-amber-800">
-              Moderatör etkileşimini geçici olarak sınırlandırdı. Oturumu izlemeye
-              devam edebilirsin.
+              Etkileşimin geçici olarak kısıtlandı.
             </p>
           </section>
         ) : (
           <form
             onSubmit={handleSubmit}
-            className="space-y-4 rounded-3xl border border-blue-100 bg-white p-5 shadow-lg shadow-blue-900/5 sm:p-6"
+            className="space-y-3.5 rounded-3xl border border-blue-100 bg-white p-5 shadow-xs sm:p-6"
           >
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <label
-                  htmlFor="answer-textarea"
-                  className="text-xs font-bold text-[#0B1F4B]"
-                >
-                  Cevabın
-                </label>
-                <span
-                  className={`text-xs font-bold tabular-nums ${
-                    remainingChars <= 15 ? "text-amber-600" : "text-slate-400"
-                  }`}
-                >
-                  {text.length} / {MAX_ANSWER_LENGTH}
-                </span>
-              </div>
-
+            <div>
               <textarea
                 id="answer-textarea"
                 rows={4}
@@ -200,9 +143,19 @@ export default function LiveQuestionScreen({
                   setText(e.target.value);
                   setError(null);
                 }}
-                placeholder="Aklına ilk geleni samimiyetle yaz..."
-                className="w-full resize-none rounded-2xl border-2 border-blue-100 bg-[#F8FBFF] p-4 text-base text-[#0B1F4B] placeholder:text-slate-400 focus:border-[#0B4CF5] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#0B4CF5]/10"
+                placeholder="Cevabını buraya yaz..."
+                aria-label="Cevabın"
+                className="w-full resize-none rounded-2xl border-2 border-blue-100 bg-[#F8FBFF] p-4 text-base text-[#0B1F4B] placeholder:text-slate-400 focus:border-[#0B4CF5] focus:bg-white focus:outline-none"
               />
+              <div className="mt-1.5 flex items-center justify-end text-xs font-semibold tabular-nums">
+                <span
+                  className={
+                    remainingChars <= 15 ? "text-amber-600" : "text-slate-400"
+                  }
+                >
+                  {text.length} / {MAX_ANSWER_LENGTH}
+                </span>
+              </div>
             </div>
 
             {error && (
@@ -214,10 +167,10 @@ export default function LiveQuestionScreen({
             <button
               type="submit"
               disabled={submitting || !text.trim()}
-              className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-[#0B4CF5] px-5 py-3 text-base font-bold text-white shadow-md shadow-blue-600/20 transition hover:bg-[#093CC2] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-[#0B4CF5] px-5 py-3 text-base font-bold text-white shadow-sm transition hover:bg-[#093CC2] disabled:opacity-50"
             >
               <Send className="h-4 w-4" />
-              <span>{submitting ? "Gönderiliyor..." : "Cevabımı Gönder"}</span>
+              <span>{submitting ? "Gönderiliyor..." : "Gönder"}</span>
             </button>
 
             <PrivacyBanner compact />

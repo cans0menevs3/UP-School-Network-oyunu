@@ -13,6 +13,9 @@ dist/
 .env.local
 .env.*.local
 
+# Secret server-side moderator access codes
+server/moderator-codes.json
+
 # Logs & OS files
 npm-debug.log*
 .DS_Store

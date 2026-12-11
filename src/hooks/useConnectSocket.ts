@@ -239,13 +239,16 @@ export function useConnectSocket() {
   // Public Actions
   // ---------------------------------------------------------------------------
   const createRoom = useCallback(
-    async (options: { isDemo?: boolean } = {}) => {
+    async (accessCode: string, options: { isDemo?: boolean } = {}) => {
       setKickedMessage(null);
       const res = await emitAck<{
         roomCode: string;
         moderatorToken: string;
         snapshot: ModeratorRoomSnapshot;
-      }>("moderator:createRoom", options);
+      }>("moderator:createRoom", {
+        accessCode,
+        isDemo: Boolean(options.isDemo),
+      });
 
       if (res.ok && res.data) {
         const creds: StoredModeratorSession = {

@@ -95,6 +95,7 @@ interface InternalQuestionState {
 interface InternalRoom {
   roomCode: string;
   moderatorToken: string;
+  moderatorCodeId: string;
   isDemo: boolean;
   phase: RoomPhase;
   createdAt: number;
@@ -160,7 +161,7 @@ export class RoomStore {
     throw new Error("Benzersiz oda kodu üretilemedi.");
   }
 
-  createRoom(options: { isDemo?: boolean } = {}): {
+  createRoom(options: { isDemo?: boolean; moderatorCodeId?: string } = {}): {
     roomCode: string;
     moderatorToken: string;
   } {
@@ -171,6 +172,7 @@ export class RoomStore {
     const room: InternalRoom = {
       roomCode,
       moderatorToken,
+      moderatorCodeId: options.moderatorCodeId || "unknown",
       isDemo: Boolean(options.isDemo),
       phase: "lobby",
       createdAt: now,
@@ -203,6 +205,10 @@ export class RoomStore {
     if (!room) return null;
     if (!safeTokenEqual(room.moderatorToken, moderatorToken)) return null;
     return room;
+  }
+
+  getRoomModeratorCodeId(roomCode: string): string | null {
+    return this.rooms.get(roomCode)?.moderatorCodeId ?? null;
   }
 
   private touch(room: InternalRoom): void {
@@ -319,9 +325,11 @@ export class RoomStore {
   } {
     const room = this.verifyModerator(roomCode, moderatorToken);
     if (!room) return { ok: false, error: "Yetkisiz işlem veya oda bulunamadı." };
+    if (!room.isDemo) {
+      return { ok: false, error: "Demo cevapları yalnızca demo modunda eklenebilir." };
+    }
     if (room.phase === "ended") return { ok: false, error: "Oturum sona erdi." };
 
-    room.isDemo = true;
     this.ensureDemoPersonas(room);
 
     if (room.currentQuestionIndex >= 0) {

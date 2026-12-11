@@ -3,6 +3,7 @@ import { Loader2 } from "lucide-react";
 import { useConnectSocket } from "./hooks/useConnectSocket";
 import LandingScreen from "./screens/LandingScreen";
 import JoinRoomScreen from "./screens/JoinRoomScreen";
+import ModeratorLoginScreen from "./screens/ModeratorLoginScreen";
 import WaitingLobbyScreen from "./screens/WaitingLobbyScreen";
 import LiveQuestionScreen from "./screens/LiveQuestionScreen";
 import DiscoverShareScreen from "./screens/DiscoverShareScreen";
@@ -12,8 +13,7 @@ import ModeratorPanel from "./screens/ModeratorPanel";
 function getInitialRoomCodeFromUrl(): string {
   try {
     const params = new URLSearchParams(window.location.search);
-    const code = (params.get("room") || "").replace(/\D/g, "").slice(0, 6);
-    return code;
+    return (params.get("room") || "").replace(/\D/g, "").slice(0, 6);
   } catch {
     return "";
   }
@@ -23,27 +23,26 @@ export default function App() {
   const socket = useConnectSocket();
   const initialRoomParam = getInitialRoomCodeFromUrl();
 
-  const [view, setView] = useState<"landing" | "join">(
+  const [view, setView] = useState<"landing" | "join" | "moderatorLogin">(
     initialRoomParam ? "join" : "landing"
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [browsingHistory, setBrowsingHistory] = useState(false);
 
-  // Reset history browsing whenever phase moves out of answering
   useEffect(() => {
     if (socket.participantState?.phase !== "answering") {
       setBrowsingHistory(false);
     }
   }, [socket.participantState?.phase]);
 
-  const handleCreateRoom = async (isDemo = false) => {
+  const handleCreateRoom = async (accessCode: string, isDemo = false) => {
     setBusy(true);
     setError(null);
-    const res = await socket.createRoom({ isDemo });
+    const res = await socket.createRoom(accessCode, { isDemo });
     setBusy(false);
     if (!res.ok) {
-      setError(res.error || "Oda oluşturulamadı. Lütfen tekrar dene.");
+      setError(res.error || "Moderatör erişim kodu doğrulanamadı.");
     }
   };
 
@@ -68,15 +67,8 @@ export default function App() {
 
   if (socket.isRestoring) {
     return (
-      <div className="flex min-h-screen w-full flex-col items-center justify-center bg-gradient-to-b from-[#EBF3FF] via-[#F4F8FF] to-white px-4">
-        <div className="flex flex-col items-center gap-3 text-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#0B4CF5] text-white shadow-md">
-            <Loader2 className="h-6 w-6 animate-spin" />
-          </div>
-          <p className="font-display text-sm font-bold text-[#0B1F4B]">
-            Bağlantı kontrol ediliyor...
-          </p>
-        </div>
+      <div className="flex min-h-screen w-full flex-col items-center justify-center bg-[#F6F9FF] px-4">
+        <Loader2 className="h-7 w-7 animate-spin text-[#0B4CF5]" />
       </div>
     );
   }
@@ -174,7 +166,6 @@ export default function App() {
       );
     }
 
-    // Phase 2 (discover) or Phase 3 (share)
     return (
       <DiscoverShareScreen
         state={pState}
@@ -189,7 +180,7 @@ export default function App() {
   }
 
   // -------------------------------------------------------------------------
-  // Pre-Room Screens (Landing / Join)
+  // Entry Screens (Landing / Oyuna Katıl / Moderatör Girişi)
   // -------------------------------------------------------------------------
   if (view === "join") {
     return (
@@ -206,16 +197,30 @@ export default function App() {
     );
   }
 
+  if (view === "moderatorLogin") {
+    return (
+      <ModeratorLoginScreen
+        onBack={() => {
+          setError(null);
+          setView("landing");
+        }}
+        onCreateRoom={handleCreateRoom}
+        busy={busy}
+        error={error}
+      />
+    );
+  }
+
   return (
     <LandingScreen
       onSelectJoin={() => {
         setError(null);
         setView("join");
       }}
-      onSelectCreate={() => void handleCreateRoom(false)}
-      onStartDemo={() => void handleCreateRoom(true)}
-      busy={busy}
-      error={error}
+      onSelectModerator={() => {
+        setError(null);
+        setView("moderatorLogin");
+      }}
       kickedMessage={socket.kickedMessage}
       onDismissKicked={socket.clearKickedMessage}
     />

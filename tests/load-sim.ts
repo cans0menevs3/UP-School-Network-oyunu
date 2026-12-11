@@ -1,6 +1,7 @@
 import type { AddressInfo } from "node:net";
 import { io as createClient, type Socket } from "socket.io-client";
 import { createAppServer } from "../server/index.ts";
+import { ModeratorAuthService, createHashedRecord } from "../server/moderatorAuth.ts";
 import type { AckResult, ModeratorRoomSnapshot } from "../shared/types.ts";
 
 /**
@@ -30,7 +31,11 @@ async function connect(url: string): Promise<Socket> {
 }
 
 async function main() {
-  const srv = createAppServer({ serveStatic: false });
+  const modRec = createHashedRecord("Load Test Mod", "UPS-LOAD-TEST");
+  const srv = createAppServer({
+    serveStatic: false,
+    moderatorAuth: new ModeratorAuthService({ initialRecords: [modRec.record] }),
+  });
   await new Promise<void>((resolve) => srv.httpServer.listen(0, "127.0.0.1", resolve));
   const port = (srv.httpServer.address() as AddressInfo).port;
   const url = `http://127.0.0.1:${port}`;
@@ -48,7 +53,10 @@ async function main() {
         roomCode: string;
         moderatorToken: string;
         snapshot: ModeratorRoomSnapshot;
-      }>(mod, "moderator:createRoom", { isDemo: false });
+      }>(mod, "moderator:createRoom", {
+        accessCode: modRec.plainCode,
+        isDemo: false,
+      });
       if (!created.ok || !created.data) throw new Error("Failed to create room");
       rooms.push({
         mod,

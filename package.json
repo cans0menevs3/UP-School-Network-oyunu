@@ -14,7 +14,10 @@
     "build": "tsc -b && vite build",
     "start": "tsx server/index.ts",
     "preview": "npm run build && npm run start",
-    "test": "tsx --test tests/moderation.test.ts tests/server.test.ts"
+    "test": "tsx --test tests/moderation.test.ts tests/server.test.ts",
+    "mod:list": "tsx scripts/manage-moderator-codes.ts list",
+    "mod:add": "tsx scripts/manage-moderator-codes.ts add",
+    "mod:revoke": "tsx scripts/manage-moderator-codes.ts revoke"
   },
   "dependencies": {
     "cors": "^2.8.5",

@@ -1,56 +1,39 @@
-# Community Builder (Moderatör) Kullanım Rehberi — Let's Connect!
+# Moderatör Kullanım Rehberi — Let's Connect!
 
-Bu rehber, **UP School Birbirini Geliştiren Kadınlar 2027** açılış etkinliğindeki Zoom breakout room oturumlarını yöneten Community Builder'lar için hazırlanmıştır.
-
----
-
-## 1. Oturum Öncesi Hazırlık (2 Dakika)
-
-1. Uygulamayı açın ve **Oda Oluştur** butonuna tıklayın.
-2. Sistem size benzersiz **6 haneli bir oda kodu** (ör. `482 913`) oluşturur.
-3. **Zoom İçin Link Kopyala** veya **Kodu Kopyala** butonunu kullanarak oda bilgisini Zoom breakout room sohbetinde paylaşın.
-4. Sol taraftaki **Soru Bankası**ndan:
-   - Varsayılan olarak **5 soru** seçilidir; isterseniz 10 varsayılan sorudan dilediğinizi seçip çıkarabilirsiniz.
-   - Yukarı/aşağı oklarla soruları sıralayabilir, kalem simgesiyle düzenleyebilir veya en alttan kendi sorunuzu ekleyebilirsiniz.
-5. Sağ taraftaki **Aşama Süreleri** bölümünden varsayılan süreleri (Cevapla: 60 sn, Keşfet & Bağlan: 90 sn, Paylaş: 60 sn) grubunuza göre ayarlayabilirsiniz.
-6. Katılımcılar **Bekleme Odası**nda anonim takma adlarıyla (ör. *Mavi Panda 24*) görünmeye başladığında **Oturumu Başlat** butonuna tıklayın.
-
-> **Not:** Ekibinizle veya kendinizle prova yapmak isterseniz ana sayfadaki **Demo Modunu Dene** seçeneğini veya oda içindeki **Örnek Demo Cevapları Ekle** butonunu kullanabilirsiniz. Demo odaları her zaman sarı `DEMO MODU` etiketiyle işaretlenir.
+Bu rehber, **UP School Birbirini Geliştiren Kadınlar 2027** açılış etkinliğinde oda yönetecek Community Builder ve yetkili ekip üyeleri için hazırlanmıştır.
 
 ---
 
-## 2. Canlı Tur Yönetimi (3 Aşama)
+## 1. İki Ayrı Kod Sistemi
 
-### Aşama 1 — Cevapla (Varsayılan 60 sn)
-- Tüm öğrenciler aynı soruyu ve senkronize geri sayımı görür.
-- Cevaplar katılımcılara **gizlidir**, ancak moderatör panelinde gelen cevapları canlı olarak görebilirsiniz.
-- Uygunsuz veya kişisel bilgi içeren bir cevap fark ederseniz açılmadan önce çöp kutusu simgesiyle silebilirsiniz.
-- Gerekirse **Duraklat**, **+15 sn**, **+30 sn** veya herkes erken bitirdiyse **Cevapları Şimdi Aç** butonunu kullanabilirsiniz.
-
-### Aşama 2 — Keşfet & Bağlan (Varsayılan 90 sn)
-- Süre dolduğunda (veya **Cevapları Şimdi Aç** dediğinizde) onaylı tüm cevaplar kart olarak görünür.
-- Öğrenciler birbirlerinin cevaplarına emoji tepkisi bırakabilir ve kart altından doğrudan yanıt yazabilir.
-- İlginizi çeken, sohbet açabilecek cevapları **Öne Çıkar (⭐)** butonuyla işaretleyin.
-
-### Aşama 3 — Paylaş (Varsayılan 60 sn)
-- Öne çıkardığınız kartlar tüm katılımcıların ekranında en üstte **Öne Çıkan Cevaplar** alanında görünür.
-- Zoom üzerinden gönüllü katılımcıları söz almaya davet edebilirsiniz (ses ve görüntü Zoom'da kalır).
-- Sohbet tamamlandığında **Sonraki Soruya Geç** butonuna **manuel olarak** tıklayın (sistem bir sonraki soruya otomatik geçmez).
+- **Moderatör Erişim Kodu (`UPS-XXXX-XXXX`):** Yalnızca program ekibi tarafından size verilen kişisel giriş kodudur. Öğrencilerle **paylaşılmaz**.
+- **Oyun Oda Kodu (6 haneli sayı):** Oda açtığınızda sistemin ürettiği, yalnızca o oturuma özel koddur. Öğrenciler bu 6 haneli kodla katılır.
 
 ---
 
-## 3. Moderasyon ve Güvenlik
+## 2. Oturumu Başlatma (30 Saniye)
 
-- **Bildirimler Sekmesi:** Bir katılımcı herhangi bir cevabı veya yorumu **Bildir** butonuna basarak işaretlerse, **Bildirimler** sekmesinde kırmızı sayaç belirir. Tek tıkla:
-  - **İçeriği Kaldır** (tüm ekranlardan anında siler)
-  - **Kısıtla** (katılımcının yeni cevap/yorum/tepki göndermesini engeller)
-  - **Yoksay** (bildirimi kapatır)
-- **Katılımcılar Sekmesi:** Rahatsız edici davranış gösteren bir katılımcıyı geçici olarak **Kısıtla**yabilir veya odadan **Çıkar**abilirsiniz.
+1. Ana sayfadan **Moderatör Girişi** butonuna tıklayın.
+2. Program ekibinin verdiği **Moderatör Erişim Kodunuzu** girip **Oda Oluştur** butonuna basın.
+3. Ekranda büyük şekilde görünen **6 haneli Oda Kodu**nu **Kodu Kopyala** butonuyla kopyalayıp Zoom sohbetinde paylaşın.
+4. *(İsteğe bağlı)* Varsayılan **5 hazır soru** hazırdır. Soruları veya süreleri değiştirmek isterseniz alttaki **Soru Ayarları** butonuna tıklayabilirsiniz.
+5. Katılımcı sayısı hazır olduğunda **Oyunu Başlat** butonuna basın.
 
 ---
 
-## 4. Oturumu Sonlandırma
+## 3. Oyun Akışı (3 Sade Aşama)
 
-- Son sorudan sonra **Son Soru — Oturumu Tamamla** veya istediğiniz anda **Oturumu Sonlandır** → **Evet, Bitir** butonuna tıklayın.
-- Tüm ekranlarda kapanış kutlama ekranı açılır, yorumlar kilitlenir ve **tüm geçici cevaplar, yorumlar ve takma adlar sunucu belleğinden anında silinir**.
-- Son adım olarak katılımcıları Zoom üzerinden sözlü olarak **Slack Social** kanalında sohbete devam etmeye davet edebilirsiniz.
+1. **Cevaplama Aşaması:** Aktif soru, büyük geri sayım ve gelen cevap sayısı görünür. Süre bitince cevaplar otomatik açılır; dilerseniz **Cevapları Göster** ile erken açabilirsiniz.
+2. **Keşfet ve Bağlan Aşaması:** Öğrencilerin anonim cevap kartları, emoji tepkileri ve yorumları canlı görünür. İlgi çekici bulduğunuz kartları ⭐ **Öne Çıkar** ile işaretleyin, ardından **Paylaşım Aşamasına Geç** butonuna basın.
+3. **Paylaşım Aşaması:** Öne çıkardığınız cevaplar en üstte görünür. Zoom üzerinden gönüllüleri söz almaya davet edin. Hazır olduğunuzda **Sonraki Soru** (son soruda **Oyunu Bitir**) butonuna basın.
+
+---
+
+## 4. Ayarlar ve Moderasyon Menüsü
+
+Ana ekranın sade kalması için yardımcı kontroller üst sağdaki iki küçük ikona yerleştirilmiştir:
+
+- **⚙️ Ayarlar Menüsü:** Süreyi duraklat / devam ettir, +15 sn / +30 sn uzat ve oturumu sonlandır.
+- **🛡️ Moderasyon İkonu:** Öğrencilerden içerik bildirimi geldiğinde kırmızı sayaç belirir; uygunsuz içeriği kaldırabilir veya rahatsız edici katılımcıyı kısıtlayıp çıkarabilirsiniz.
+
+Oturum bittiğinde tüm geçici cevaplar, yorumlar ve takma adlar sunucu belleğinden silinir. Kapanışta öğrencilere mevcut Slack topluluğunda sohbete devam edebileceklerini sözlü olarak hatırlatın.

@@ -6,6 +6,7 @@ import express from "express";
 import cors from "cors";
 import { Server as SocketIOServer, type Socket } from "socket.io";
 import type { AckResult, PhaseDurations, QuestionItem, ReactionType } from "../shared/types.ts";
+import { ModeratorAuthService } from "./moderatorAuth.ts";
 import { RateLimiter, safeTokenEqual, sanitizeText } from "./moderation.ts";
 import { RoomStore, type RoomStoreConfig } from "./roomStore.ts";
 
@@ -24,16 +25,19 @@ export interface AppServerHandle {
   httpServer: http.Server;
   io: SocketIOServer;
   store: RoomStore;
+  moderatorAuth: ModeratorAuthService;
   close: () => Promise<void>;
 }
 
 export function createAppServer(options: {
   storeConfig?: RoomStoreConfig;
   serveStatic?: boolean;
+  moderatorAuth?: ModeratorAuthService;
 } = {}): AppServerHandle {
   const app = express();
   const httpServer = http.createServer(app);
   const limiter = new RateLimiter();
+  const moderatorAuth = options.moderatorAuth ?? new ModeratorAuthService();
 
   // Security headers (privacy-first, no referrer leakage, no mic/camera)
   app.use((_req, res, next) => {
@@ -200,24 +204,36 @@ export function createAppServer(options: {
 
   io.on("connection", (socket) => {
     // -----------------------------------------------------------------------
-    // Moderator Events (Strict secret moderatorToken authentication)
+    // Moderator Events (Access Code + Secret Room moderatorToken)
     // -----------------------------------------------------------------------
     socket.on(
       "moderator:createRoom",
       (
-        payload: { isDemo?: boolean } | undefined,
+        payload: { accessCode?: string; isDemo?: boolean } | undefined,
         ack?: (res: AckResult<{ roomCode: string; moderatorToken: string; snapshot: unknown }>) => void
       ) => {
         if (!limiter.check(`create:${socket.id}`, 8, 60_000)) {
           return reply(ack, {
             ok: false,
-            error: "Çok fazla oda oluşturma isteği. Lütfen biraz bekle.",
+            error: "Çok fazla deneme yapıldı. Lütfen biraz bekle.",
+          });
+        }
+
+        const authResult = moderatorAuth.verify(payload?.accessCode);
+        if (!authResult.ok || !authResult.codeId) {
+          return reply(ack, {
+            ok: false,
+            code: "INVALID_ACCESS_CODE",
+            error:
+              authResult.error ||
+              "Geçersiz moderatör erişim kodu. Program ekibinden aldığın kodu kontrol et.",
           });
         }
 
         leavePreviousSocketRoom(socket);
         const { roomCode, moderatorToken } = store.createRoom({
           isDemo: Boolean(payload?.isDemo),
+          moderatorCodeId: authResult.codeId,
         });
 
         socket.join(`mod:${roomCode}`);
@@ -248,11 +264,12 @@ export function createAppServer(options: {
         }
 
         const snap = store.getModeratorSnapshot(roomCode, token);
-        if (!snap) {
+        const codeId = store.getRoomModeratorCodeId(roomCode);
+        if (!snap || !codeId || !moderatorAuth.isCodeStillActive(codeId)) {
           return reply(ack, {
             ok: false,
             code: "UNAUTHORIZED",
-            error: "Moderatör oturumu doğrulanamadı veya oda süresi doldu.",
+            error: "Moderatör oturumu doğrulanamadı veya erişim kodu iptal edildi.",
           });
         }
 
@@ -275,11 +292,18 @@ export function createAppServer(options: {
     ) => {
       const roomCode = sanitizeText(payload?.roomCode).replace(/\D/g, "");
       const token = payload?.moderatorToken;
-      if (!roomCode || !token || !store.verifyModerator(roomCode, token)) {
+      const codeId = store.getRoomModeratorCodeId(roomCode);
+      if (
+        !roomCode ||
+        !token ||
+        !store.verifyModerator(roomCode, token) ||
+        !codeId ||
+        !moderatorAuth.isCodeStillActive(codeId)
+      ) {
         return reply(ack, {
           ok: false,
           code: "UNAUTHORIZED",
-          error: "Bu işlem için moderatör yetkisi gereklidir.",
+          error: "Bu işlem için aktif moderatör yetkisi gereklidir.",
         });
       }
       const res = handler(roomCode, token);
@@ -672,7 +696,7 @@ export function createAppServer(options: {
     });
   };
 
-  return { app, httpServer, io, store, close };
+  return { app, httpServer, io, store, moderatorAuth, close };
 }
 
 // Run standalone when executed directly
@@ -688,6 +712,18 @@ if (isDirectExecution) {
     console.log(
       `[Let's Connect!] Server listening on http://${HOST}:${PORT} (local: http://localhost:${PORT})`
     );
+    const bootstrapped = server.moderatorAuth.getBootstrappedPlainCodes();
+    if (bootstrapped.length > 0) {
+      console.log(
+        "\n[Let's Connect!] İlk kurulum için sunucu tarafında 5 moderatör erişim kodu üretildi (server/moderator-codes.json):"
+      );
+      for (const item of bootstrapped) {
+        console.log(`  - ${item.label} (${item.id}): ${item.code}`);
+      }
+      console.log(
+        "  Kodları yönetmek için: npm run mod:list | npm run mod:add \"Etiket\" | npm run mod:revoke <id>\n"
+      );
+    }
   });
 
   const graceful = () => {
