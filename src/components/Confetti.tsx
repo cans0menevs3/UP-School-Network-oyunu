@@ -5,8 +5,8 @@ interface ConfettiProps {
 }
 
 /**
- * Lightweight zero-dependency canvas confetti adapted from huseyinceykel/icebreaker-bingo,
- * styled in UP School's blue, sky, emerald, and white celebration palette.
+ * Reused & refined lightweight zero-dependency canvas confetti from the original
+ * UP School BGK'27 Bingo app — tuned for a subtle, celebratory end-of-session burst.
  */
 export default function Confetti({ trigger }: ConfettiProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -24,22 +24,22 @@ export default function Confetti({ trigger }: ConfettiProps) {
     };
     resize();
 
-    const colors = ["#0B4CF5", "#38BDF8", "#10B981", "#FFFFFF", "#F59E0B", "#1E40AF"];
-    const particles = Array.from({ length: 150 }, () => ({
+    const colors = ["#0B4CF5", "#38BDF8", "#60A5FA", "#FFFFFF", "#93C5FD", "#1E40AF"];
+    const particles = Array.from({ length: 90 }, () => ({
       x: Math.random() * canvas.width,
-      y: -20 - Math.random() * canvas.height * 0.45,
-      w: 6 + Math.random() * 7,
-      h: 8 + Math.random() * 8,
-      vx: -2.4 + Math.random() * 4.8,
-      vy: 2.2 + Math.random() * 4.2,
+      y: -20 - Math.random() * canvas.height * 0.4,
+      w: 5 + Math.random() * 6,
+      h: 7 + Math.random() * 7,
+      vx: -1.8 + Math.random() * 3.6,
+      vy: 1.6 + Math.random() * 3.2,
       rot: Math.random() * Math.PI * 2,
-      vrot: -0.22 + Math.random() * 0.44,
+      vrot: -0.15 + Math.random() * 0.3,
       color: colors[Math.floor(Math.random() * colors.length)],
     }));
 
     let rafId = 0;
     const start = performance.now();
-    const duration = 3600;
+    const duration = 3800;
 
     const tick = (now: number) => {
       const elapsed = now - start;
@@ -49,12 +49,12 @@ export default function Confetti({ trigger }: ConfettiProps) {
         p.x += p.vx;
         p.y += p.vy;
         p.rot += p.vrot;
-        p.vy += 0.045;
+        p.vy += 0.032;
 
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.rotate(p.rot);
-        ctx.globalAlpha = Math.max(0, 1 - elapsed / duration);
+        ctx.globalAlpha = Math.max(0, 0.85 * (1 - elapsed / duration));
         ctx.fillStyle = p.color;
         ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
         ctx.restore();

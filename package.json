@@ -1,29 +1,41 @@
 {
-  "name": "bgk27-networking-bingo",
+  "name": "lets-connect-upschool",
   "private": true,
-  "version": "2.0.0",
-  "description": "UP School BGK'27 Networking Bingo – Sade, mobil uyumlu interaktif 3x3 dijital Bingo kartı",
+  "version": "1.0.0",
+  "description": "Let's Connect! — UP School Birbirini Geliştiren Kadınlar 2027 gerçek zamanlı multiplayer tanışma ve etkileşim uygulaması",
   "type": "module",
   "engines": {
     "node": ">=20.0.0"
   },
   "scripts": {
-    "dev": "vite",
+    "dev": "concurrently -k -n server,web -c blue,cyan \"npm:dev:server\" \"npm:dev:web\"",
+    "dev:server": "tsx watch server/index.ts",
+    "dev:web": "vite",
     "build": "tsc -b && vite build",
-    "preview": "vite preview",
-    "test:logic": "node --experimental-strip-types tests/logic.test.ts"
+    "start": "tsx server/index.ts",
+    "preview": "npm run build && npm run start",
+    "test": "tsx --test tests/moderation.test.ts tests/server.test.ts"
   },
   "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^5.1.0",
     "lucide-react": "^0.475.0",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "socket.io": "^4.8.1",
+    "socket.io-client": "^4.8.1"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.9",
+    "@types/cors": "^2.8.17",
+    "@types/express": "^5.0.1",
+    "@types/node": "^22.13.10",
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.4",
     "@vitejs/plugin-react": "^4.3.4",
+    "concurrently": "^9.1.2",
     "tailwindcss": "^4.0.9",
+    "tsx": "^4.19.3",
     "typescript": "~5.7.2",
     "vite": "^6.2.0"
   }
