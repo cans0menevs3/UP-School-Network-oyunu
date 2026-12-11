@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
-import PrivacyBanner from "../components/PrivacyBanner";
 
 interface JoinRoomScreenProps {
   initialRoomCode?: string;
@@ -51,14 +50,9 @@ export default function JoinRoomScreen({
           Geri
         </button>
 
-        <div className="space-y-1 text-center">
-          <h1 className="font-display text-2xl font-extrabold text-[#0B1F4B]">
-            Oyuna Katıl
-          </h1>
-          <p className="text-sm text-slate-500">
-            6 haneli oda kodunu yaz, anonim adın otomatik oluşsun.
-          </p>
-        </div>
+        <h1 className="text-center font-display text-2xl font-extrabold text-[#0B1F4B]">
+          Oyuna Katıl
+        </h1>
 
         <form
           onSubmit={handleSubmit}
@@ -74,12 +68,10 @@ export default function JoinRoomScreen({
             maxLength={6}
             value={code}
             onChange={(e) => handleChange(e.target.value)}
-            placeholder="000000"
+            placeholder="Oda Kodu"
             aria-label="6 haneli oda kodu"
-            className="w-full rounded-2xl border-2 border-blue-100 bg-[#F8FBFF] px-4 py-4 text-center font-mono text-3xl font-extrabold tracking-[0.28em] text-[#0B1F4B] placeholder:text-slate-300 focus:border-[#0B4CF5] focus:bg-white focus:outline-none"
+            className="w-full rounded-2xl border-2 border-blue-100 bg-[#F8FBFF] px-4 py-4 text-center font-mono text-3xl font-extrabold tracking-[0.28em] text-[#0B1F4B] placeholder:font-sans placeholder:text-base placeholder:font-semibold placeholder:tracking-normal placeholder:text-slate-400 focus:border-[#0B4CF5] focus:bg-white focus:outline-none"
           />
-
-          <PrivacyBanner compact />
 
           {displayError && (
             <div className="rounded-2xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700">

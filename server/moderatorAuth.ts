@@ -144,14 +144,11 @@ export class ModeratorAuthService {
     });
   }
 
-  private bootstrapLocalPilotCodes(): void {
-    const labels = [
-      "Program Ekibi 1",
-      "Program Ekibi 2",
-      "Moderatör 1",
-      "Moderatör 2",
-      "Moderatör 3",
-    ];
+  private bootstrapLocalPilotCodes(count = 15): void {
+    const labels = Array.from(
+      { length: count },
+      (_, idx) => `Moderatör ${String(idx + 1).padStart(2, "0")}`
+    );
     const records: StoredModeratorCodeRecord[] = [];
     const plainList: Array<{ id: string; label: string; code: string }> = [];
 

@@ -2,7 +2,6 @@ import { Loader2 } from "lucide-react";
 import type { ParticipantRoomSnapshot } from "../../shared/types";
 import AvatarBadge from "../components/AvatarBadge";
 import BrandHeader from "../components/BrandHeader";
-import PrivacyBanner from "../components/PrivacyBanner";
 import type { ConnectionStatus } from "../hooks/useConnectSocket";
 
 interface WaitingLobbyScreenProps {
@@ -24,7 +23,7 @@ export default function WaitingLobbyScreen({
         onLeave={onLeave}
       />
 
-      <main className="mx-auto mt-8 w-full max-w-md space-y-5 px-4 animate-slide-up">
+      <main className="mx-auto mt-8 w-full max-w-md px-4 animate-slide-up">
         <section className="rounded-3xl border border-blue-100 bg-white p-7 text-center shadow-sm">
           <div className="mx-auto flex justify-center animate-float-slow">
             <AvatarBadge
@@ -50,8 +49,6 @@ export default function WaitingLobbyScreen({
             Oda {state.roomCode} • {state.connectedCount} kişi bağlı
           </p>
         </section>
-
-        <PrivacyBanner compact />
       </main>
     </div>
   );

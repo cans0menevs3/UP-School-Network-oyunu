@@ -715,10 +715,10 @@ if (isDirectExecution) {
     const bootstrapped = server.moderatorAuth.getBootstrappedPlainCodes();
     if (bootstrapped.length > 0) {
       console.log(
-        "\n[Let's Connect!] İlk kurulum için sunucu tarafında 5 moderatör erişim kodu üretildi (server/moderator-codes.json):"
+        `\n[Let's Connect!] Pilot test için sunucu tarafında ${bootstrapped.length} benzersiz moderatör erişim kodu üretildi (server/moderator-codes.json):`
       );
       for (const item of bootstrapped) {
-        console.log(`  - ${item.label} (${item.id}): ${item.code}`);
+        console.log(`  ${item.label} (${item.id}) -> ${item.code}`);
       }
       console.log(
         "  Kodları yönetmek için: npm run mod:list | npm run mod:add \"Etiket\" | npm run mod:revoke <id>\n"

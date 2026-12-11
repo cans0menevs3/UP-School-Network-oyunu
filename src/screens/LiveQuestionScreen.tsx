@@ -3,12 +3,12 @@ import { CheckCircle2, History, Send, ShieldAlert } from "lucide-react";
 import {
   ANSWER_SUBMITTED_MESSAGE,
   MAX_ANSWER_LENGTH,
+  PRIVACY_REMINDER_TEXT,
 } from "../../shared/defaults";
 import type { AckResult, ParticipantRoomSnapshot } from "../../shared/types";
 import AvatarBadge from "../components/AvatarBadge";
 import BrandHeader from "../components/BrandHeader";
 import CountdownTimer from "../components/CountdownTimer";
-import PrivacyBanner from "../components/PrivacyBanner";
 import type { ConnectionStatus } from "../hooks/useConnectSocket";
 
 interface LiveQuestionScreenProps {
@@ -147,11 +147,12 @@ export default function LiveQuestionScreen({
                 aria-label="Cevabın"
                 className="w-full resize-none rounded-2xl border-2 border-blue-100 bg-[#F8FBFF] p-4 text-base text-[#0B1F4B] placeholder:text-slate-400 focus:border-[#0B4CF5] focus:bg-white focus:outline-none"
               />
-              <div className="mt-1.5 flex items-center justify-end text-xs font-semibold tabular-nums">
+              <div className="mt-2 flex items-start justify-between gap-3 text-xs">
+                <p className="text-slate-500">{PRIVACY_REMINDER_TEXT}</p>
                 <span
-                  className={
+                  className={`shrink-0 font-semibold tabular-nums ${
                     remainingChars <= 15 ? "text-amber-600" : "text-slate-400"
-                  }
+                  }`}
                 >
                   {text.length} / {MAX_ANSWER_LENGTH}
                 </span>
@@ -172,8 +173,6 @@ export default function LiveQuestionScreen({
               <Send className="h-4 w-4" />
               <span>{submitting ? "Gönderiliyor..." : "Gönder"}</span>
             </button>
-
-            <PrivacyBanner compact />
           </form>
         )}
       </main>
