@@ -38,15 +38,12 @@ import AnswerCard from "../components/AnswerCard";
 import AvatarBadge from "../components/AvatarBadge";
 import BrandHeader from "../components/BrandHeader";
 import CountdownTimer from "../components/CountdownTimer";
-import SnowCap from "../components/SnowCap";
 import type { ConnectionStatus } from "../hooks/useConnectSocket";
 
 interface ModeratorPanelProps {
   state: ModeratorRoomSnapshot;
   connectionStatus: ConnectionStatus;
   clockOffsetMs: number;
-  snowEnabled: boolean;
-  onToggleSnow: () => void;
   onUpdateConfig: (payload: {
     questions?: QuestionItem[];
     durations?: Partial<PhaseDurations>;
@@ -72,8 +69,6 @@ export default function ModeratorPanel({
   state,
   connectionStatus,
   clockOffsetMs,
-  snowEnabled,
-  onToggleSnow,
   onUpdateConfig,
   onStartGame,
   onSetPhase,
@@ -388,17 +383,15 @@ export default function ModeratorPanel({
   );
 
   return (
-    <div className="relative min-h-screen w-full bg-gradient-to-b from-[#E8F3FF] via-[#F5FAFF] to-white pb-12">
+    <div className="min-h-screen w-full bg-[#F6F9FF] pb-12">
       <BrandHeader
         isDemo={state.isDemo}
         connectionStatus={connectionStatus}
-        snowEnabled={snowEnabled}
-        onToggleSnow={onToggleSnow}
         rightSlot={headerRight}
         onLeave={state.phase === "lobby" ? onLeave : undefined}
       />
 
-      <main className="relative z-20 mx-auto w-full max-w-4xl px-4 pt-6 animate-fade-in">
+      <main className="mx-auto w-full max-w-4xl px-4 pt-6 animate-fade-in">
         {actionError && (
           <div className="mb-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700">
             {actionError}
@@ -497,7 +490,6 @@ export default function ModeratorPanel({
                 onClick={() => runAction(onStartGame)}
                 className="relative mt-7 flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl bg-[#0B4CF5] px-6 py-3.5 text-lg font-extrabold text-white shadow-md shadow-blue-600/20 transition hover:bg-[#093CC2] active:scale-[0.99] disabled:opacity-50"
               >
-                <SnowCap visible={snowEnabled} variant="primary" />
                 <Play className="h-5 w-5 fill-current" />
                 <span>Oyunu Başlat</span>
               </button>
@@ -551,7 +543,6 @@ export default function ModeratorPanel({
                   onClick={() => runAction(() => onSetPhase("discover"))}
                   className="relative inline-flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-[#0B4CF5] px-6 py-3.5 text-base font-extrabold text-white shadow-md shadow-blue-600/20 transition hover:bg-[#093CC2]"
                 >
-                  <SnowCap visible={snowEnabled} variant="primary" />
                   <Eye className="h-5 w-5" />
                   <span>Cevapları Göster</span>
                 </button>
@@ -588,7 +579,6 @@ export default function ModeratorPanel({
                 onClick={() => runAction(() => onSetPhase("share"))}
                 className="relative inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-2xl bg-[#0B4CF5] px-5 py-3 text-sm font-extrabold text-white shadow-sm transition hover:bg-[#093CC2]"
               >
-                <SnowCap visible={snowEnabled} variant="primary" />
                 <span>Paylaşım Aşamasına Geç</span>
                 <ArrowRight className="h-4 w-4" />
               </button>
@@ -646,7 +636,6 @@ export default function ModeratorPanel({
                 onClick={() => runAction(onNextQuestion)}
                 className="relative inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-2xl bg-[#0B4CF5] px-5 py-3 text-sm font-extrabold text-white shadow-sm transition hover:bg-[#093CC2]"
               >
-                <SnowCap visible={snowEnabled} variant="primary" />
                 <span>{isLastQuestion ? "Oyunu Bitir" : "Sonraki Soru"}</span>
                 <ArrowRight className="h-4 w-4" />
               </button>

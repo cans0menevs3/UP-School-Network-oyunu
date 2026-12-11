@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { ArrowLeft, ArrowRight, Snowflake } from "lucide-react";
-import SnowCap from "../components/SnowCap";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 
 interface JoinRoomScreenProps {
   initialRoomCode?: string;
@@ -8,8 +7,6 @@ interface JoinRoomScreenProps {
   onJoin: (roomCode: string) => Promise<void>;
   busy: boolean;
   error: string | null;
-  snowEnabled: boolean;
-  onToggleSnow: () => void;
 }
 
 export default function JoinRoomScreen({
@@ -18,8 +15,6 @@ export default function JoinRoomScreen({
   onJoin,
   busy,
   error,
-  snowEnabled,
-  onToggleSnow,
 }: JoinRoomScreenProps) {
   const [code, setCode] = useState(
     initialRoomCode.replace(/\D/g, "").slice(0, 6)
@@ -44,21 +39,8 @@ export default function JoinRoomScreen({
   const displayError = localError || error;
 
   return (
-    <div className="relative flex min-h-screen w-full flex-col items-center justify-center bg-gradient-to-b from-[#E6F2FF] via-[#F4F9FF] to-white px-4 py-8">
-      <button
-        type="button"
-        onClick={onToggleSnow}
-        className={`fixed top-4 right-4 z-30 inline-flex h-9 w-9 items-center justify-center rounded-full border shadow-xs transition ${
-          snowEnabled
-            ? "border-sky-200 bg-white/90 text-[#0B4CF5]"
-            : "border-slate-200 bg-white/80 text-slate-400"
-        }`}
-        aria-label={snowEnabled ? "Kar efektini kapat" : "Kar efektini aç"}
-      >
-        <Snowflake className="h-4 w-4" />
-      </button>
-
-      <div className="relative z-20 w-full max-w-sm space-y-5 animate-slide-up">
+    <div className="flex min-h-screen w-full flex-col items-center justify-center bg-[#F6F9FF] px-4 py-8">
+      <div className="w-full max-w-sm space-y-5 animate-slide-up">
         <button
           type="button"
           onClick={onBack}
@@ -74,7 +56,7 @@ export default function JoinRoomScreen({
 
         <form
           onSubmit={handleSubmit}
-          className="space-y-4 rounded-3xl border border-sky-100 bg-white/95 p-6 shadow-sm"
+          className="space-y-4 rounded-3xl border border-blue-100 bg-white p-6 shadow-sm"
         >
           <input
             id="room-code-input"
@@ -88,7 +70,7 @@ export default function JoinRoomScreen({
             onChange={(e) => handleChange(e.target.value)}
             placeholder="Oda Kodu"
             aria-label="6 haneli oda kodu"
-            className="w-full rounded-2xl border-2 border-sky-100 bg-[#F7FBFF] px-4 py-4 text-center font-mono text-3xl font-extrabold tracking-[0.28em] text-[#0B1F4B] placeholder:font-sans placeholder:text-base placeholder:font-semibold placeholder:tracking-normal placeholder:text-slate-400 focus:border-[#0B4CF5] focus:bg-white focus:outline-none"
+            className="w-full rounded-2xl border-2 border-blue-100 bg-[#F8FBFF] px-4 py-4 text-center font-mono text-3xl font-extrabold tracking-[0.28em] text-[#0B1F4B] placeholder:font-sans placeholder:text-base placeholder:font-semibold placeholder:tracking-normal placeholder:text-slate-400 focus:border-[#0B4CF5] focus:bg-white focus:outline-none"
           />
 
           {displayError && (
@@ -100,9 +82,8 @@ export default function JoinRoomScreen({
           <button
             type="submit"
             disabled={busy || code.length !== 6}
-            className="relative flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-[#0B4CF5] px-5 py-3 text-base font-bold text-white shadow-sm transition hover:bg-[#093CC2] disabled:opacity-50"
+            className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-[#0B4CF5] px-5 py-3 text-base font-bold text-white shadow-sm transition hover:bg-[#093CC2] disabled:opacity-50"
           >
-            <SnowCap visible={snowEnabled} variant="primary" />
             <span>{busy ? "Bağlanılıyor..." : "Katıl"}</span>
             <ArrowRight className="h-5 w-5" />
           </button>

@@ -15,8 +15,6 @@ interface DiscoverShareScreenProps {
   state: ParticipantRoomSnapshot;
   connectionStatus: ConnectionStatus;
   clockOffsetMs: number;
-  snowEnabled: boolean;
-  onToggleSnow: () => void;
   browsingHistoryDuringAnswering?: boolean;
   onReturnToCurrentQuestion?: () => void;
   onToggleReaction: (answerId: string, reaction: ReactionType) => Promise<AckResult>;
@@ -33,8 +31,6 @@ export default function DiscoverShareScreen({
   state,
   connectionStatus,
   clockOffsetMs,
-  snowEnabled,
-  onToggleSnow,
   browsingHistoryDuringAnswering = false,
   onReturnToCurrentQuestion,
   onToggleReaction,
@@ -77,26 +73,24 @@ export default function DiscoverShareScreen({
   const isSharePhase = state.phase === "share" && !browsingHistoryDuringAnswering;
 
   return (
-    <div className="relative min-h-screen w-full bg-gradient-to-b from-[#E8F3FF] via-[#F5FAFF] to-white pb-12">
+    <div className="min-h-screen w-full bg-[#F6F9FF] pb-12">
       <BrandHeader
         isDemo={state.isDemo}
         connectionStatus={connectionStatus}
-        snowEnabled={snowEnabled}
-        onToggleSnow={onToggleSnow}
         rightSlot={
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EEF6FF] px-2.5 py-1 text-xs font-bold text-[#0B1F4B]">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F4F8FF] px-2.5 py-1 text-xs font-bold text-[#0B1F4B]">
             <AvatarBadge
               avatarId={state.me.avatarId}
               color={state.me.avatarColor}
               size="sm"
             />
-            <span className="max-w-[100px] truncate">{state.me.nickname}</span>
+            <span className="max-w-[110px] truncate">{state.me.nickname}</span>
           </span>
         }
         onLeave={onLeave}
       />
 
-      <main className="relative z-20 mx-auto mt-4 w-full max-w-4xl space-y-4 px-4 animate-fade-in">
+      <main className="mx-auto mt-4 w-full max-w-4xl space-y-4 px-4 animate-fade-in">
         {browsingHistoryDuringAnswering && onReturnToCurrentQuestion && (
           <button
             type="button"
@@ -109,12 +103,12 @@ export default function DiscoverShareScreen({
         )}
 
         <section
-          className={`rounded-3xl border bg-white/95 p-5 shadow-xs ${
-            isSharePhase ? "border-[#0B4CF5]/40" : "border-sky-100"
+          className={`rounded-3xl border bg-white p-5 shadow-xs ${
+            isSharePhase ? "border-[#0B4CF5]/40" : "border-blue-100"
           }`}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="rounded-full bg-[#EEF6FF] px-3 py-1 text-xs font-extrabold text-[#0B4CF5]">
+            <span className="rounded-full bg-[#EBF3FF] px-3 py-1 text-xs font-extrabold text-[#0B4CF5]">
               {isSharePhase ? "Paylaş" : "Keşfet & Bağlan"}
             </span>
             {!browsingHistoryDuringAnswering && (
@@ -146,7 +140,7 @@ export default function DiscoverShareScreen({
                   className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-bold transition ${
                     active
                       ? "border-[#0B4CF5] bg-[#0B4CF5] text-white"
-                      : "border-sky-100 bg-white text-slate-600 hover:border-sky-300"
+                      : "border-blue-100 bg-white text-slate-600 hover:border-blue-300"
                   }`}
                 >
                   Soru {rq.index + 1}
@@ -186,7 +180,7 @@ export default function DiscoverShareScreen({
         )}
 
         {viewedQuestion && viewedQuestion.answers.length === 0 ? (
-          <div className="rounded-3xl border border-sky-100 bg-white/95 p-8 text-center">
+          <div className="rounded-3xl border border-blue-100 bg-white p-8 text-center">
             <p className="text-sm font-semibold text-slate-500">
               Bu soru için henüz cevap yok.
             </p>
