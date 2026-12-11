@@ -8,7 +8,7 @@
 
   body {
     font-family: var(--font-sans);
-    background-color: #f4f8ff;
+    background-color: #f0f7ff;
     color: #0b1f4b;
     -webkit-tap-highlight-color: transparent;
   }
@@ -30,7 +30,7 @@
 @keyframes slideUp {
   from {
     opacity: 0;
-    transform: translateY(14px) scale(0.985);
+    transform: translateY(12px) scale(0.985);
   }
   to {
     opacity: 1;
@@ -41,10 +41,10 @@
 @keyframes popIn {
   0% {
     opacity: 0;
-    transform: scale(0.93);
+    transform: scale(0.92);
   }
   65% {
-    transform: scale(1.02);
+    transform: scale(1.03);
   }
   100% {
     opacity: 1;
@@ -61,12 +61,15 @@
   }
 }
 
-@keyframes pulseRing {
-  0%, 100% {
-    box-shadow: 0 0 0 0 rgba(11, 76, 245, 0.25);
+@keyframes snowFall {
+  0% {
+    transform: translate3d(0, -10vh, 0);
   }
   50% {
-    box-shadow: 0 0 0 8px rgba(11, 76, 245, 0);
+    transform: translate3d(var(--drift, 14px), 50vh, 0);
+  }
+  100% {
+    transform: translate3d(0, 108vh, 0);
   }
 }
 
@@ -83,11 +86,26 @@
 }
 
 .animate-float-slow {
-  animation: floatSlow 3.5s ease-in-out infinite;
+  animation: floatSlow 3.6s ease-in-out infinite;
 }
 
-.animate-pulse-ring {
-  animation: pulseRing 2.2s ease-in-out infinite;
+.snowflake-dot {
+  position: fixed;
+  top: -12px;
+  border-radius: 9999px;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.98) 0%, rgba(191, 224, 255, 0.8) 70%, rgba(191, 224, 255, 0) 100%);
+  box-shadow: 0 0 6px rgba(147, 197, 253, 0.45);
+  will-change: transform;
+  animation-name: snowFall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .snowflake-dot,
+  .animate-float-slow {
+    animation: none !important;
+  }
 }
 
 ::-webkit-scrollbar {
@@ -100,10 +118,10 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: #bfdbfe;
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: #93c5fd;
 }

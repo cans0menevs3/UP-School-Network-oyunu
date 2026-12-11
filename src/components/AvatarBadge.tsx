@@ -35,10 +35,10 @@ export default function AvatarBadge({
 }: AvatarBadgeProps) {
   return (
     <span
-      className={`inline-flex shrink-0 items-center justify-center shadow-xs ring-2 ring-white select-none ${SIZE_CLASSES[size]}`}
+      className={`inline-flex shrink-0 items-center justify-center shadow-xs ring-2 ring-white transition-transform duration-200 hover:scale-105 select-none ${SIZE_CLASSES[size]}`}
       style={{
-        background: `linear-gradient(135deg, ${color}1F 0%, ${color}38 100%)`,
-        border: `1.5px solid ${color}40`,
+        background: `linear-gradient(145deg, #FFFFFF 0%, ${color}24 100%)`,
+        border: `1.5px solid ${color}35`,
       }}
       aria-hidden="true"
     >

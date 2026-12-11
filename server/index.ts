@@ -5,8 +5,13 @@ import { fileURLToPath } from "node:url";
 import express from "express";
 import cors from "cors";
 import { Server as SocketIOServer, type Socket } from "socket.io";
-import type { AckResult, PhaseDurations, QuestionItem, ReactionType } from "../shared/types.ts";
-import { ModeratorAuthService } from "./moderatorAuth.ts";
+import type {
+  AckResult,
+  PhaseDurations,
+  QuestionItem,
+  ReactionType,
+  TimerControlAction,
+} from "../shared/types.ts";
 import { RateLimiter, safeTokenEqual, sanitizeText } from "./moderation.ts";
 import { RoomStore, type RoomStoreConfig } from "./roomStore.ts";
 
@@ -25,21 +30,23 @@ export interface AppServerHandle {
   httpServer: http.Server;
   io: SocketIOServer;
   store: RoomStore;
-  moderatorAuth: ModeratorAuthService;
   close: () => Promise<void>;
 }
 
 export function createAppServer(options: {
   storeConfig?: RoomStoreConfig;
   serveStatic?: boolean;
-  moderatorAuth?: ModeratorAuthService;
+  /** Optional shared secret for event-day secret host link (/?host=SECRET). Unset in pilot mode = direct Oda Oluştur. */
+  moderatorJoinSecret?: string;
+  /** Disable socket rate limits only inside controlled synthetic load tests */
+  disableRateLimits?: boolean;
 } = {}): AppServerHandle {
   const app = express();
   const httpServer = http.createServer(app);
   const limiter = new RateLimiter();
-  const moderatorAuth = options.moderatorAuth ?? new ModeratorAuthService();
+  const hostSecret = options.moderatorJoinSecret ?? process.env.MODERATOR_JOIN_SECRET ?? "";
+  const rateLimitsEnabled = !options.disableRateLimits;
 
-  // Security headers (privacy-first, no referrer leakage, no mic/camera)
   app.use((_req, res, next) => {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("X-Frame-Options", "DENY");
@@ -48,7 +55,6 @@ export function createAppServer(options: {
     next();
   });
 
-  // Optional invite-only HTTP Basic Auth for remote HTTPS pilot testing
   const pilotPass = process.env.PILOT_BASIC_AUTH_PASS;
   const pilotUser = process.env.PILOT_BASIC_AUTH_USER || "upschool";
   if (pilotPass) {
@@ -78,25 +84,101 @@ export function createAppServer(options: {
     })
   );
 
+  // Tuned for 700-1000 concurrent WebSocket users:
+  // perMessageDeflate disabled to eliminate per-packet zlib CPU overhead on small JSON deltas.
   const io = new SocketIOServer(httpServer, {
     cors: {
       origin: true,
       credentials: true,
     },
-    pingInterval: 20_000,
-    pingTimeout: 25_000,
-    maxHttpBufferSize: 32 * 1024, // 32 KB max payload
+    perMessageDeflate: false,
+    pingInterval: 25_000,
+    pingTimeout: 30_000,
+    maxHttpBufferSize: 32 * 1024,
   });
 
   const socketMeta = new Map<string, SocketSessionMeta>();
-  const broadcastThrottle = new Map<
-    string,
-    { lastSent: number; pendingTimer: ReturnType<typeof setTimeout> | null }
-  >();
-  const BROADCAST_COALESCE_MS = 50;
 
-  const flushBroadcastRoomState = (roomCode: string) => {
-    // 1. Update moderator sockets (strictly verified)
+  // Leading + trailing 80ms coalescer for high-churn count/lobby-peer updates
+  const countsCoalescer = new Map<
+    string,
+    { lastSent: number; timer: ReturnType<typeof setTimeout> | null }
+  >();
+  const COUNTS_COALESCE_MS = 80;
+
+  // 60ms batch coalescer for reaction bursts (turns 1,000 simultaneous clicks into ~10 room frames)
+  const reactionBatcher = new Map<
+    string,
+    {
+      updates: Map<string, Record<ReactionType, number>>;
+      timer: ReturnType<typeof setTimeout> | null;
+    }
+  >();
+  const REACTION_BATCH_MS = 60;
+
+  const scheduleReactionBatch = (
+    roomCode: string,
+    answerId: string,
+    reactions: Record<ReactionType, number>
+  ) => {
+    let entry = reactionBatcher.get(roomCode);
+    if (!entry) {
+      entry = { updates: new Map(), timer: null };
+      reactionBatcher.set(roomCode, entry);
+    }
+    entry.updates.set(answerId, reactions);
+
+    if (!entry.timer) {
+      entry.timer = setTimeout(() => {
+        entry!.timer = null;
+        const batch = Array.from(entry!.updates.entries()).map(
+          ([id, counts]) => ({ answerId: id, reactions: counts })
+        );
+        entry!.updates.clear();
+        if (batch.length > 0) {
+          io.to(`room:${roomCode}`).emit("room:reactionsBatch", batch);
+          io.to(`mod:${roomCode}`).emit("room:reactionsBatch", batch);
+        }
+      }, REACTION_BATCH_MS);
+    }
+  };
+
+  const flushCounts = (roomCode: string) => {
+    const delta = store.getCountsDelta(roomCode);
+    if (!delta) return;
+    io.to(`room:${roomCode}`).emit("room:counts", delta);
+    io.to(`mod:${roomCode}`).emit("room:counts", delta);
+    io.to(`mod:${roomCode}`).emit(
+      "mod:participants",
+      store.getParticipantsForModerator(roomCode)
+    );
+  };
+
+  const scheduleCountsBroadcast = (roomCode: string) => {
+    const now = Date.now();
+    const entry = countsCoalescer.get(roomCode) ?? { lastSent: 0, timer: null };
+    const elapsed = now - entry.lastSent;
+
+    if (elapsed >= COUNTS_COALESCE_MS) {
+      if (entry.timer) {
+        clearTimeout(entry.timer);
+        entry.timer = null;
+      }
+      entry.lastSent = now;
+      countsCoalescer.set(roomCode, entry);
+      flushCounts(roomCode);
+    } else if (!entry.timer) {
+      entry.timer = setTimeout(() => {
+        entry.timer = null;
+        entry.lastSent = Date.now();
+        flushCounts(roomCode);
+      }, COUNTS_COALESCE_MS - elapsed);
+      countsCoalescer.set(roomCode, entry);
+    }
+  };
+
+  // Full snapshot sync — used ONLY on phase transitions, new questions, config changes, and endRoom
+  const broadcastFullRoomSync = (roomCode: string) => {
     const modRoom = io.sockets.adapter.rooms.get(`mod:${roomCode}`);
     if (modRoom) {
       for (const sid of modRoom) {
@@ -110,7 +192,6 @@ export function createAppServer(options: {
       }
     }
 
-    // 2. Update participant sockets (individually personalized for myReactions / hasSubmitted)
     const partRoom = io.sockets.adapter.rooms.get(`room:${roomCode}`);
     if (partRoom) {
       for (const sid of partRoom) {
@@ -125,38 +206,51 @@ export function createAppServer(options: {
     }
   };
 
-  // Leading + trailing 50ms throttle per room: 0ms latency on single events,
-  // automatic burst coalescing when 70-100 participants submit or react simultaneously.
-  const broadcastRoomState = (roomCode: string) => {
-    const now = Date.now();
-    const entry = broadcastThrottle.get(roomCode) ?? {
-      lastSent: 0,
-      pendingTimer: null,
-    };
-    const elapsed = now - entry.lastSent;
-
-    if (elapsed >= BROADCAST_COALESCE_MS) {
-      if (entry.pendingTimer) {
-        clearTimeout(entry.pendingTimer);
-        entry.pendingTimer = null;
-      }
-      entry.lastSent = now;
-      broadcastThrottle.set(roomCode, entry);
-      flushBroadcastRoomState(roomCode);
-    } else if (!entry.pendingTimer) {
-      entry.pendingTimer = setTimeout(() => {
-        entry.pendingTimer = null;
-        entry.lastSent = Date.now();
-        flushBroadcastRoomState(roomCode);
-      }, BROADCAST_COALESCE_MS - elapsed);
-      broadcastThrottle.set(roomCode, entry);
-    }
-  };
-
   const store = new RoomStore(
     {
-      onRoomUpdated: (roomCode) => {
-        broadcastRoomState(roomCode);
+      onFullRoomSync: (roomCode) => {
+        broadcastFullRoomSync(roomCode);
+      },
+      onCountsChanged: (roomCode) => {
+        scheduleCountsBroadcast(roomCode);
+      },
+      onTimerChanged: (roomCode, delta) => {
+        io.to(`room:${roomCode}`).emit("room:timer", delta);
+        io.to(`mod:${roomCode}`).emit("room:timer", delta);
+      },
+      onReactionChanged: (roomCode, delta) => {
+        scheduleReactionBatch(roomCode, delta.answerId, delta.reactions);
+      },
+      onCommentAdded: (roomCode, delta) => {
+        io.to(`room:${roomCode}`).emit("room:commentAdded", delta);
+        io.to(`mod:${roomCode}`).emit("room:commentAdded", delta);
+      },
+      onAnswerHighlighted: (roomCode, delta) => {
+        io.to(`room:${roomCode}`).emit("room:answerHighlighted", delta);
+        io.to(`mod:${roomCode}`).emit("room:answerHighlighted", delta);
+      },
+      onAnswerRemoved: (roomCode, delta) => {
+        io.to(`room:${roomCode}`).emit("room:answerRemoved", delta);
+        io.to(`mod:${roomCode}`).emit("room:answerRemoved", delta);
+      },
+      onCommentRemoved: (roomCode, delta) => {
+        io.to(`room:${roomCode}`).emit("room:commentRemoved", delta);
+        io.to(`mod:${roomCode}`).emit("room:commentRemoved", delta);
+      },
+      onModAnswerPreview: (roomCode, delta) => {
+        io.to(`mod:${roomCode}`).emit("mod:answerPreview", delta);
+      },
+      onModReportsChanged: (roomCode, reports) => {
+        io.to(`mod:${roomCode}`).emit("mod:reports", reports);
+      },
+      onModParticipantsChanged: (roomCode, participants) => {
+        io.to(`mod:${roomCode}`).emit("mod:participants", participants);
+      },
+      onParticipantRestricted: (roomCode, sessionId, restricted) => {
+        const sids = store.getSocketIdsForParticipant(roomCode, sessionId);
+        for (const sid of sids) {
+          io.to(sid).emit("participant:restricted", { restricted });
+        }
       },
       onParticipantKicked: (_roomCode, socketIds) => {
         for (const sid of socketIds) {
@@ -180,6 +274,18 @@ export function createAppServer(options: {
   const sweepInterval = setInterval(() => {
     store.sweepExpiredRooms();
     limiter.sweep();
+    for (const [code, entry] of countsCoalescer.entries()) {
+      if (!store.hasRoom(code)) {
+        if (entry.timer) clearTimeout(entry.timer);
+        countsCoalescer.delete(code);
+      }
+    }
+    for (const [code, entry] of reactionBatcher.entries()) {
+      if (!store.hasRoom(code)) {
+        if (entry.timer) clearTimeout(entry.timer);
+        reactionBatcher.delete(code);
+      }
+    }
   }, 2 * 60 * 1000);
   sweepInterval.unref();
 
@@ -202,38 +308,39 @@ export function createAppServer(options: {
     socketMeta.delete(socket.id);
   };
 
+  const checkLimit = (key: string, max: number, windowMs: number) =>
+    !rateLimitsEnabled || limiter.check(key, max, windowMs);
+
   io.on("connection", (socket) => {
     // -----------------------------------------------------------------------
-    // Moderator Events (Access Code + Secret Room moderatorToken)
+    // Moderator Events (Direct in pilot; optional single secret host link for main event)
     // -----------------------------------------------------------------------
     socket.on(
       "moderator:createRoom",
       (
-        payload: { accessCode?: string; isDemo?: boolean } | undefined,
+        payload: { hostSecret?: string; isDemo?: boolean } | undefined,
         ack?: (res: AckResult<{ roomCode: string; moderatorToken: string; snapshot: unknown }>) => void
       ) => {
-        if (!limiter.check(`create:${socket.id}`, 8, 60_000)) {
+        if (!checkLimit(`create:${socket.id}`, 10, 60_000)) {
           return reply(ack, {
             ok: false,
-            error: "Çok fazla deneme yapıldı. Lütfen biraz bekle.",
+            error: "Çok fazla oda oluşturma denemesi. Lütfen biraz bekle.",
           });
         }
 
-        const authResult = moderatorAuth.verify(payload?.accessCode);
-        if (!authResult.ok || !authResult.codeId) {
+        // If MODERATOR_JOIN_SECRET is configured for main event, verify secret link token
+        if (hostSecret && !safeTokenEqual(payload?.hostSecret, hostSecret)) {
           return reply(ack, {
             ok: false,
-            code: "INVALID_ACCESS_CODE",
+            code: "HOST_LINK_REQUIRED",
             error:
-              authResult.error ||
-              "Geçersiz moderatör erişim kodu. Program ekibinden aldığın kodu kontrol et.",
+              "Oda oluşturmak için program ekibinin paylaştığı moderatör bağlantısını kullanmalısın.",
           });
         }
 
         leavePreviousSocketRoom(socket);
         const { roomCode, moderatorToken } = store.createRoom({
           isDemo: Boolean(payload?.isDemo),
-          moderatorCodeId: authResult.codeId,
         });
 
         socket.join(`mod:${roomCode}`);
@@ -264,12 +371,11 @@ export function createAppServer(options: {
         }
 
         const snap = store.getModeratorSnapshot(roomCode, token);
-        const codeId = store.getRoomModeratorCodeId(roomCode);
-        if (!snap || !codeId || !moderatorAuth.isCodeStillActive(codeId)) {
+        if (!snap) {
           return reply(ack, {
             ok: false,
             code: "UNAUTHORIZED",
-            error: "Moderatör oturumu doğrulanamadı veya erişim kodu iptal edildi.",
+            error: "Moderatör oturumu doğrulanamadı veya oda süresi doldu.",
           });
         }
 
@@ -292,18 +398,11 @@ export function createAppServer(options: {
     ) => {
       const roomCode = sanitizeText(payload?.roomCode).replace(/\D/g, "");
       const token = payload?.moderatorToken;
-      const codeId = store.getRoomModeratorCodeId(roomCode);
-      if (
-        !roomCode ||
-        !token ||
-        !store.verifyModerator(roomCode, token) ||
-        !codeId ||
-        !moderatorAuth.isCodeStillActive(codeId)
-      ) {
+      if (!roomCode || !token || !store.verifyModerator(roomCode, token)) {
         return reply(ack, {
           ok: false,
           code: "UNAUTHORIZED",
-          error: "Bu işlem için aktif moderatör yetkisi gereklidir.",
+          error: "Bu işlem için bu odanın moderatörü olmalısın.",
         });
       }
       const res = handler(roomCode, token);
@@ -376,7 +475,7 @@ export function createAppServer(options: {
         payload: {
           roomCode?: string;
           moderatorToken?: string;
-          action: "pause" | "resume" | "add15" | "add30";
+          action: TimerControlAction;
         },
         ack?: (res: AckResult) => void
       ) => {
@@ -469,18 +568,6 @@ export function createAppServer(options: {
     );
 
     socket.on(
-      "moderator:seedDemo",
-      (
-        payload: { roomCode?: string; moderatorToken?: string },
-        ack?: (res: AckResult) => void
-      ) => {
-        withModeratorAuth(payload, ack, (roomCode, token) =>
-          store.seedDemoAnswersForCurrentQuestion(roomCode, token)
-        );
-      }
-    );
-
-    socket.on(
       "moderator:endRoom",
       (
         payload: { roomCode?: string; moderatorToken?: string },
@@ -508,7 +595,7 @@ export function createAppServer(options: {
           }>
         ) => void
       ) => {
-        if (!limiter.check(`join:${socket.id}`, 15, 60_000)) {
+        if (!checkLimit(`join:${socket.id}`, 15, 60_000)) {
           return reply(ack, {
             ok: false,
             error: "Çok fazla katılım denemesi. Lütfen birkaç saniye bekle.",
@@ -555,18 +642,22 @@ export function createAppServer(options: {
 
     socket.on(
       "participant:submitAnswer",
-      (payload: { text?: string } | undefined, ack?: (res: AckResult) => void) => {
+      (
+        payload: { text?: string } | undefined,
+        ack?: (res: AckResult<{ answerText?: string }>) => void
+      ) => {
         const meta = socketMeta.get(socket.id);
         if (!meta || meta.role !== "participant" || !meta.roomCode || !meta.sessionId) {
           return reply(ack, { ok: false, error: "Önce bir odaya katılmalısın." });
         }
 
-        if (!limiter.check(`answer:${meta.sessionId}`, 5, 30_000)) {
+        if (!checkLimit(`answer:${meta.sessionId}`, 5, 30_000)) {
           return reply(ack, { ok: false, error: "Çok hızlı istek gönderiyorsun." });
         }
 
         const res = store.submitAnswer(meta.roomCode, meta.sessionId, payload?.text ?? "");
-        return reply(ack, res);
+        if (!res.ok) return reply(ack, { ok: false, error: res.error });
+        return reply(ack, { ok: true, data: { answerText: res.answerText } });
       }
     );
 
@@ -581,7 +672,7 @@ export function createAppServer(options: {
           return reply(ack, { ok: false, error: "Önce bir odaya katılmalısın." });
         }
 
-        if (!limiter.check(`react:${meta.sessionId}`, 25, 10_000)) {
+        if (!checkLimit(`react:${meta.sessionId}`, 30, 10_000)) {
           return reply(ack, { ok: false, error: "Lütfen biraz yavaşla." });
         }
 
@@ -606,7 +697,7 @@ export function createAppServer(options: {
           return reply(ack, { ok: false, error: "Önce bir odaya katılmalısın." });
         }
 
-        if (!limiter.check(`comment:${meta.sessionId}`, 6, 30_000)) {
+        if (!checkLimit(`comment:${meta.sessionId}`, 6, 30_000)) {
           return reply(ack, {
             ok: false,
             error: "Kısa sürede çok fazla yorum gönderdin. Birkaç saniye bekle.",
@@ -636,7 +727,7 @@ export function createAppServer(options: {
           return reply(ack, { ok: false, error: "Önce bir odaya katılmalısın." });
         }
 
-        if (!limiter.check(`report:${meta.sessionId}`, 8, 60_000)) {
+        if (!checkLimit(`report:${meta.sessionId}`, 8, 60_000)) {
           return reply(ack, { ok: false, error: "Çok fazla bildirim gönderdin." });
         }
 
@@ -660,17 +751,16 @@ export function createAppServer(options: {
     });
   });
 
-  // Minimal health check (no PII, no room codes exposed)
   app.get("/api/health", (_req, res) => {
     res.json({
       ok: true,
       app: "Let's Connect!",
       activeRooms: store.getActiveRoomCount(),
       uptimeSec: Math.round(process.uptime()),
+      hostLinkRequired: Boolean(hostSecret),
     });
   });
 
-  // Serve built frontend in production
   const distDir = path.resolve(__dirname, "..", "dist");
   if (options.serveStatic !== false && fs.existsSync(distDir)) {
     app.use(express.static(distDir, { maxAge: "1h", index: "index.html" }));
@@ -684,10 +774,14 @@ export function createAppServer(options: {
 
   const close = async () => {
     clearInterval(sweepInterval);
-    for (const entry of broadcastThrottle.values()) {
-      if (entry.pendingTimer) clearTimeout(entry.pendingTimer);
+    for (const entry of countsCoalescer.values()) {
+      if (entry.timer) clearTimeout(entry.timer);
     }
-    broadcastThrottle.clear();
+    countsCoalescer.clear();
+    for (const entry of reactionBatcher.values()) {
+      if (entry.timer) clearTimeout(entry.timer);
+    }
+    reactionBatcher.clear();
     store.destroyAll();
     await new Promise<void>((resolve) => {
       io.close(() => {
@@ -696,10 +790,9 @@ export function createAppServer(options: {
     });
   };
 
-  return { app, httpServer, io, store, moderatorAuth, close };
+  return { app, httpServer, io, store, close };
 }
 
-// Run standalone when executed directly
 const isDirectExecution =
   process.argv[1] && path.resolve(process.argv[1]) === path.resolve(__filename);
 
@@ -712,18 +805,6 @@ if (isDirectExecution) {
     console.log(
       `[Let's Connect!] Server listening on http://${HOST}:${PORT} (local: http://localhost:${PORT})`
     );
-    const bootstrapped = server.moderatorAuth.getBootstrappedPlainCodes();
-    if (bootstrapped.length > 0) {
-      console.log(
-        `\n[Let's Connect!] Pilot test için sunucu tarafında ${bootstrapped.length} benzersiz moderatör erişim kodu üretildi (server/moderator-codes.json):`
-      );
-      for (const item of bootstrapped) {
-        console.log(`  ${item.label} (${item.id}) -> ${item.code}`);
-      }
-      console.log(
-        "  Kodları yönetmek için: npm run mod:list | npm run mod:add \"Etiket\" | npm run mod:revoke <id>\n"
-      );
-    }
   });
 
   const graceful = () => {

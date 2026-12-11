@@ -16,10 +16,10 @@ export const ANSWER_SUBMITTED_MESSAGE =
   "Cevabın alındı! Diğer cevapları keşfetmeye hazır ol.";
 
 export const CELEBRATION_TITLE =
-  "Birlikte keşfettik, öğrendik ve yeni ortak noktalar bulduk! 💙";
+  "Yeni insanlar, yeni ortak noktalar! Birlikte keşfettiğimiz için teşekkürler. 💙";
 
 export const CELEBRATION_SUBTITLE =
-  "Bu sadece başlangıç. Community Builder'ınızın yönlendirmesiyle sohbetinizi mevcut topluluğumuzda sürdürebilirsiniz.";
+  "Sohbetinizi moderatörünüzün yönlendirmesiyle mevcut topluluğumuzda sürdürebilirsiniz.";
 
 export const DEFAULT_PHASE_DURATIONS: PhaseDurations = {
   answeringSec: 60,

@@ -2,11 +2,23 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { io, type Socket } from "socket.io-client";
 import type {
   AckResult,
+  AnswerCardItem,
+  ModAnswerPreviewDelta,
   ModeratorRoomSnapshot,
   ParticipantRoomSnapshot,
+  ParticipantSummary,
   PhaseDurations,
   QuestionItem,
   ReactionType,
+  ReportAlert,
+  RoomAnswerHighlightedDelta,
+  RoomAnswerRemovedDelta,
+  RoomCommentAddedDelta,
+  RoomCommentRemovedDelta,
+  RoomCountsDelta,
+  RoomReactionDelta,
+  RoomTimerDelta,
+  TimerControlAction,
 } from "../../shared/types";
 
 const PARTICIPANT_STORAGE_KEY = "lets_connect_participant_v1";
@@ -43,8 +55,20 @@ function writeStored<T>(key: string, value: T | null): void {
     sessionStorage.setItem(key, serialized);
     localStorage.setItem(key, serialized);
   } catch {
-    // Ignore private browsing storage quota errors
+    // Ignore storage quota errors
   }
+}
+
+function updateAnswersInList(
+  answers: AnswerCardItem[],
+  updater: (a: AnswerCardItem) => AnswerCardItem | null
+): AnswerCardItem[] {
+  const next: AnswerCardItem[] = [];
+  for (const a of answers) {
+    const res = updater(a);
+    if (res) next.push(res);
+  }
+  return next;
 }
 
 export type ConnectionStatus = "connecting" | "connected" | "reconnecting" | "disconnected";
@@ -73,7 +97,8 @@ export function useConnectSocket() {
 
   const attemptRestore = useCallback(
     (socket: Socket) => {
-      const modSaved = modAuthRef.current ?? readStored<StoredModeratorSession>(MODERATOR_STORAGE_KEY);
+      const modSaved =
+        modAuthRef.current ?? readStored<StoredModeratorSession>(MODERATOR_STORAGE_KEY);
       if (modSaved?.roomCode && modSaved?.moderatorToken) {
         socket.emit(
           "moderator:reconnect",
@@ -162,6 +187,7 @@ export function useConnectSocket() {
       setConnectionStatus("reconnecting");
     });
 
+    // Full state snapshots (on phase changes / question switches / endRoom)
     socket.on("participant:state", (snap: ParticipantRoomSnapshot) => {
       setParticipantState(snap);
       updateOffset(snap.timer.serverNow);
@@ -180,6 +206,279 @@ export function useConnectSocket() {
       }
     });
 
+    // -------------------------------------------------------------------------
+    // Lightweight Incremental Delta Listeners (High-Concurrency Performance!)
+    // -------------------------------------------------------------------------
+    socket.on("room:counts", (delta: RoomCountsDelta) => {
+      setParticipantState((prev) =>
+        prev
+          ? {
+              ...prev,
+              connectedCount: delta.connectedCount,
+              submittedCount: delta.submittedCount,
+              lobbyPeers: delta.lobbyPeers ?? prev.lobbyPeers,
+            }
+          : prev
+      );
+      setModeratorState((prev) =>
+        prev
+          ? {
+              ...prev,
+              connectedCount: delta.connectedCount,
+              submittedCount: delta.submittedCount,
+            }
+          : prev
+      );
+    });
+
+    socket.on("room:timer", (delta: RoomTimerDelta) => {
+      updateOffset(delta.timer.serverNow);
+      setParticipantState((prev) => (prev ? { ...prev, timer: delta.timer } : prev));
+      setModeratorState((prev) => (prev ? { ...prev, timer: delta.timer } : prev));
+    });
+
+    socket.on(
+      "room:reactionsBatch",
+      (batch: Array<{ answerId: string; reactions: Record<ReactionType, number> }>) => {
+        const byId = new Map(batch.map((b) => [b.answerId, b.reactions]));
+        setParticipantState((prev) =>
+          prev
+            ? {
+                ...prev,
+                revealedQuestions: prev.revealedQuestions.map((rq) => ({
+                  ...rq,
+                  answers: rq.answers.map((a) => {
+                    const updated = byId.get(a.id);
+                    return updated ? { ...a, reactions: updated } : a;
+                  }),
+                })),
+              }
+            : prev
+        );
+
+        setModeratorState((prev) =>
+          prev
+            ? {
+                ...prev,
+                allQuestionsData: prev.allQuestionsData.map((q) => ({
+                  ...q,
+                  answers: q.answers.map((a) => {
+                    const updated = byId.get(a.id);
+                    return updated ? { ...a, reactions: updated } : a;
+                  }),
+                })),
+              }
+            : prev
+        );
+      }
+    );
+
+    socket.on("room:reaction", (delta: RoomReactionDelta) => {
+      setParticipantState((prev) => {
+        if (!prev) return prev;
+        const myId = prev.me.sessionId;
+        return {
+          ...prev,
+          revealedQuestions: prev.revealedQuestions.map((rq) => ({
+            ...rq,
+            answers: rq.answers.map((a) => {
+              if (a.id !== delta.answerId) return a;
+              let nextMy = a.myReactions;
+              if (delta.actorSessionId === myId) {
+                nextMy = delta.active
+                  ? Array.from(new Set([...a.myReactions, delta.reaction]))
+                  : a.myReactions.filter((r) => r !== delta.reaction);
+              }
+              return { ...a, reactions: delta.reactions, myReactions: nextMy };
+            }),
+          })),
+        };
+      });
+
+      setModeratorState((prev) =>
+        prev
+          ? {
+              ...prev,
+              allQuestionsData: prev.allQuestionsData.map((q) => ({
+                ...q,
+                answers: q.answers.map((a) =>
+                  a.id === delta.answerId ? { ...a, reactions: delta.reactions } : a
+                ),
+              })),
+            }
+          : prev
+      );
+    });
+
+    socket.on("room:commentAdded", (delta: RoomCommentAddedDelta) => {
+      setParticipantState((prev) =>
+        prev
+          ? {
+              ...prev,
+              revealedQuestions: prev.revealedQuestions.map((rq) => ({
+                ...rq,
+                answers: rq.answers.map((a) =>
+                  a.id === delta.answerId &&
+                  !a.comments.some((c) => c.id === delta.comment.id)
+                    ? { ...a, comments: [...a.comments, delta.comment] }
+                    : a
+                ),
+              })),
+            }
+          : prev
+      );
+
+      setModeratorState((prev) =>
+        prev
+          ? {
+              ...prev,
+              allQuestionsData: prev.allQuestionsData.map((q) => ({
+                ...q,
+                answers: q.answers.map((a) =>
+                  a.id === delta.answerId &&
+                  !a.comments.some((c) => c.id === delta.comment.id)
+                    ? { ...a, comments: [...a.comments, delta.comment] }
+                    : a
+                ),
+              })),
+            }
+          : prev
+      );
+    });
+
+    socket.on("room:answerHighlighted", (delta: RoomAnswerHighlightedDelta) => {
+      setParticipantState((prev) =>
+        prev
+          ? {
+              ...prev,
+              revealedQuestions: prev.revealedQuestions.map((rq) => ({
+                ...rq,
+                answers: rq.answers.map((a) =>
+                  a.id === delta.answerId
+                    ? { ...a, highlighted: delta.highlighted }
+                    : a
+                ),
+              })),
+            }
+          : prev
+      );
+
+      setModeratorState((prev) =>
+        prev
+          ? {
+              ...prev,
+              allQuestionsData: prev.allQuestionsData.map((q) => ({
+                ...q,
+                answers: q.answers.map((a) =>
+                  a.id === delta.answerId
+                    ? { ...a, highlighted: delta.highlighted }
+                    : a
+                ),
+              })),
+            }
+          : prev
+      );
+    });
+
+    socket.on("room:answerRemoved", (delta: RoomAnswerRemovedDelta) => {
+      setParticipantState((prev) =>
+        prev
+          ? {
+              ...prev,
+              revealedQuestions: prev.revealedQuestions.map((rq) => ({
+                ...rq,
+                answers: updateAnswersInList(rq.answers, (a) =>
+                  a.id === delta.answerId ? null : a
+                ),
+              })),
+            }
+          : prev
+      );
+
+      setModeratorState((prev) =>
+        prev
+          ? {
+              ...prev,
+              allQuestionsData: prev.allQuestionsData.map((q) => ({
+                ...q,
+                answers: updateAnswersInList(q.answers, (a) =>
+                  a.id === delta.answerId ? null : a
+                ),
+              })),
+            }
+          : prev
+      );
+    });
+
+    socket.on("room:commentRemoved", (delta: RoomCommentRemovedDelta) => {
+      setParticipantState((prev) =>
+        prev
+          ? {
+              ...prev,
+              revealedQuestions: prev.revealedQuestions.map((rq) => ({
+                ...rq,
+                answers: rq.answers.map((a) =>
+                  a.id === delta.answerId
+                    ? {
+                        ...a,
+                        comments: a.comments.filter((c) => c.id !== delta.commentId),
+                      }
+                    : a
+                ),
+              })),
+            }
+          : prev
+      );
+
+      setModeratorState((prev) =>
+        prev
+          ? {
+              ...prev,
+              allQuestionsData: prev.allQuestionsData.map((q) => ({
+                ...q,
+                answers: q.answers.map((a) =>
+                  a.id === delta.answerId
+                    ? {
+                        ...a,
+                        comments: a.comments.filter((c) => c.id !== delta.commentId),
+                      }
+                    : a
+                ),
+              })),
+            }
+          : prev
+      );
+    });
+
+    socket.on("mod:answerPreview", (delta: ModAnswerPreviewDelta) => {
+      setModeratorState((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          submittedCount: delta.submittedCount,
+          allQuestionsData: prev.allQuestionsData.map((q) => {
+            if (q.index !== delta.questionIndex) return q;
+            if (q.answers.some((a) => a.id === delta.answer.id)) return q;
+            return { ...q, answers: [...q.answers, delta.answer] };
+          }),
+        };
+      });
+    });
+
+    socket.on("mod:reports", (reports: ReportAlert[]) => {
+      setModeratorState((prev) => (prev ? { ...prev, reports } : prev));
+    });
+
+    socket.on("mod:participants", (participants: ParticipantSummary[]) => {
+      setModeratorState((prev) => (prev ? { ...prev, participants } : prev));
+    });
+
+    socket.on("participant:restricted", (payload: { restricted: boolean }) => {
+      setParticipantState((prev) =>
+        prev ? { ...prev, me: { ...prev.me, restricted: payload.restricted } } : prev
+      );
+    });
+
     socket.on("participant:kicked", (payload: { message?: string }) => {
       writeStored(PARTICIPANT_STORAGE_KEY, null);
       partAuthRef.current = null;
@@ -190,7 +489,6 @@ export function useConnectSocket() {
       );
     });
 
-    // When students switch back from Zoom on iOS/Android, immediately re-sync if needed
     const handleVisibilityChange = () => {
       if (document.visibilityState === "visible") {
         if (!socket.connected) {
@@ -239,14 +537,14 @@ export function useConnectSocket() {
   // Public Actions
   // ---------------------------------------------------------------------------
   const createRoom = useCallback(
-    async (accessCode: string, options: { isDemo?: boolean } = {}) => {
+    async (options: { hostSecret?: string; isDemo?: boolean } = {}) => {
       setKickedMessage(null);
       const res = await emitAck<{
         roomCode: string;
         moderatorToken: string;
         snapshot: ModeratorRoomSnapshot;
       }>("moderator:createRoom", {
-        accessCode,
+        hostSecret: options.hostSecret,
         isDemo: Boolean(options.isDemo),
       });
 
@@ -319,13 +617,54 @@ export function useConnectSocket() {
 
   // Participant actions
   const submitAnswer = useCallback(
-    (text: string) => emitAck("participant:submitAnswer", { text }),
+    async (text: string) => {
+      const res = await emitAck<{ answerText?: string }>(
+        "participant:submitAnswer",
+        { text }
+      );
+      if (res.ok) {
+        setParticipantState((prev) =>
+          prev
+            ? {
+                ...prev,
+                hasSubmittedCurrent: true,
+                myCurrentAnswerText: res.data?.answerText ?? text.trim(),
+              }
+            : prev
+        );
+      }
+      return res;
+    },
     [emitAck]
   );
 
   const toggleReaction = useCallback(
-    (answerId: string, reaction: ReactionType) =>
-      emitAck("participant:toggleReaction", { answerId, reaction }),
+    async (answerId: string, reaction: ReactionType) => {
+      const res = await emitAck("participant:toggleReaction", {
+        answerId,
+        reaction,
+      });
+      if (res.ok) {
+        setParticipantState((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            revealedQuestions: prev.revealedQuestions.map((rq) => ({
+              ...rq,
+              answers: rq.answers.map((a) => {
+                if (a.id !== answerId) return a;
+                const had = a.myReactions.includes(reaction);
+                const nextMy = had
+                  ? a.myReactions.filter((r) => r !== reaction)
+                  : [...a.myReactions, reaction];
+                return { ...a, myReactions: nextMy };
+              }),
+            })),
+          };
+        });
+      }
+      return res;
+    },
     [emitAck]
   );
 
@@ -336,8 +675,41 @@ export function useConnectSocket() {
   );
 
   const reportContent = useCallback(
-    (targetType: "answer" | "comment", answerId: string, commentId?: string) =>
-      emitAck("participant:report", { targetType, answerId, commentId }),
+    async (
+      targetType: "answer" | "comment",
+      answerId: string,
+      commentId?: string
+    ) => {
+      const res = await emitAck("participant:report", {
+        targetType,
+        answerId,
+        commentId,
+      });
+      if (res.ok) {
+        setParticipantState((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            revealedQuestions: prev.revealedQuestions.map((rq) => ({
+              ...rq,
+              answers: rq.answers.map((a) => {
+                if (a.id !== answerId) return a;
+                if (targetType === "answer") {
+                  return { ...a, reportedByMe: true };
+                }
+                return {
+                  ...a,
+                  comments: a.comments.map((c) =>
+                    c.id === commentId ? { ...c, reportedByMe: true } : c
+                  ),
+                };
+              }),
+            })),
+          };
+        });
+      }
+      return res;
+    },
     [emitAck]
   );
 
@@ -376,8 +748,7 @@ export function useConnectSocket() {
   const nextQuestion = useCallback(() => modEmit("moderator:nextQuestion"), [modEmit]);
 
   const controlTimer = useCallback(
-    (action: "pause" | "resume" | "add15" | "add30") =>
-      modEmit("moderator:controlTimer", { action }),
+    (action: TimerControlAction) => modEmit("moderator:controlTimer", { action }),
     [modEmit]
   );
 
@@ -409,8 +780,6 @@ export function useConnectSocket() {
     [modEmit]
   );
 
-  const seedDemo = useCallback(() => modEmit("moderator:seedDemo"), [modEmit]);
-
   const endRoom = useCallback(() => modEmit("moderator:endRoom"), [modEmit]);
 
   return {
@@ -425,12 +794,10 @@ export function useConnectSocket() {
     createRoom,
     joinRoom,
     leaveSession,
-    // Participant
     submitAnswer,
     toggleReaction,
     addComment,
     reportContent,
-    // Moderator
     updateConfig,
     startGame,
     setPhase,
@@ -441,7 +808,6 @@ export function useConnectSocket() {
     removeComment,
     dismissReport,
     restrictParticipant,
-    seedDemo,
     endRoom,
   };
 }

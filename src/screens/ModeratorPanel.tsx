@@ -8,7 +8,8 @@ import {
   Copy,
   Edit3,
   Eye,
-  FlaskConical,
+  Link2,
+  Minus,
   Pause,
   Play,
   Plus,
@@ -16,6 +17,7 @@ import {
   Shield,
   ShieldBan,
   ShieldCheck,
+  SkipForward,
   SlidersHorizontal,
   Sparkles,
   Square,
@@ -30,17 +32,21 @@ import type {
   ModeratorRoomSnapshot,
   PhaseDurations,
   QuestionItem,
+  TimerControlAction,
 } from "../../shared/types";
 import AnswerCard from "../components/AnswerCard";
 import AvatarBadge from "../components/AvatarBadge";
 import BrandHeader from "../components/BrandHeader";
 import CountdownTimer from "../components/CountdownTimer";
+import SnowCap from "../components/SnowCap";
 import type { ConnectionStatus } from "../hooks/useConnectSocket";
 
 interface ModeratorPanelProps {
   state: ModeratorRoomSnapshot;
   connectionStatus: ConnectionStatus;
   clockOffsetMs: number;
+  snowEnabled: boolean;
+  onToggleSnow: () => void;
   onUpdateConfig: (payload: {
     questions?: QuestionItem[];
     durations?: Partial<PhaseDurations>;
@@ -48,7 +54,7 @@ interface ModeratorPanelProps {
   onStartGame: () => Promise<AckResult>;
   onSetPhase: (phase: "discover" | "share") => Promise<AckResult>;
   onNextQuestion: () => Promise<AckResult>;
-  onControlTimer: (action: "pause" | "resume" | "add15" | "add30") => Promise<AckResult>;
+  onControlTimer: (action: TimerControlAction) => Promise<AckResult>;
   onHighlightAnswer: (answerId: string, highlighted: boolean) => Promise<AckResult>;
   onRemoveAnswer: (answerId: string) => Promise<AckResult>;
   onRemoveComment: (answerId: string, commentId: string) => Promise<AckResult>;
@@ -58,7 +64,6 @@ interface ModeratorPanelProps {
     restricted: boolean,
     kick?: boolean
   ) => Promise<AckResult>;
-  onSeedDemo: () => Promise<AckResult>;
   onEndRoom: () => Promise<AckResult>;
   onLeave: () => void;
 }
@@ -67,6 +72,8 @@ export default function ModeratorPanel({
   state,
   connectionStatus,
   clockOffsetMs,
+  snowEnabled,
+  onToggleSnow,
   onUpdateConfig,
   onStartGame,
   onSetPhase,
@@ -77,14 +84,12 @@ export default function ModeratorPanel({
   onRemoveComment,
   onDismissReport,
   onRestrictParticipant,
-  onSeedDemo,
   onEndRoom,
   onLeave,
 }: ModeratorPanelProps) {
-  const [copiedCode, setCopiedCode] = useState(false);
+  const [copiedType, setCopiedType] = useState<"code" | "link" | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  // Clean popovers & optional modals (keeps main screen uncluttered)
   const [questionSettingsOpen, setQuestionSettingsOpen] = useState(false);
   const [controlsMenuOpen, setControlsMenuOpen] = useState(false);
   const [moderationModalOpen, setModerationModalOpen] = useState(false);
@@ -93,7 +98,6 @@ export default function ModeratorPanel({
   );
   const [confirmEnd, setConfirmEnd] = useState(false);
 
-  // Question editor inside optional modal
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingText, setEditingText] = useState("");
   const [newQuestionText, setNewQuestionText] = useState("");
@@ -139,6 +143,11 @@ export default function ModeratorPanel({
     state.currentQuestionIndex >= 0 &&
     state.currentQuestionIndex >= state.totalQuestions - 1;
 
+  const connectedParticipants = useMemo(
+    () => state.participants.filter((p) => p.connected),
+    [state.participants]
+  );
+
   const runAction = async (fn: () => Promise<AckResult>) => {
     setActionError(null);
     const res = await fn();
@@ -150,8 +159,19 @@ export default function ModeratorPanel({
   const handleCopyCode = async () => {
     try {
       await navigator.clipboard.writeText(state.roomCode);
-      setCopiedCode(true);
-      setTimeout(() => setCopiedCode(false), 2000);
+      setCopiedType("code");
+      setTimeout(() => setCopiedType(null), 2000);
+    } catch {
+      // Clipboard blocked
+    }
+  };
+
+  const handleCopyLink = async () => {
+    try {
+      const url = `${window.location.origin}/?room=${state.roomCode}`;
+      await navigator.clipboard.writeText(url);
+      setCopiedType("link");
+      setTimeout(() => setCopiedType(null), 2000);
     } catch {
       // Clipboard blocked
     }
@@ -208,16 +228,15 @@ export default function ModeratorPanel({
     void runAction(() => onUpdateConfig({ durations: { [key]: clamped } }));
   };
 
-  // Header right controls (compact & uncluttered)
+  // Compact Header Right Controls
   const headerRight = (
     <div className="flex items-center gap-1.5">
       {state.phase !== "lobby" && (
-        <span className="hidden rounded-xl bg-[#F4F8FF] px-2.5 py-1 font-mono text-xs font-extrabold tracking-wider text-[#0B1F4B] sm:inline-block">
+        <span className="hidden rounded-xl bg-[#EEF6FF] px-2.5 py-1 font-mono text-xs font-extrabold tracking-wider text-[#0B1F4B] sm:inline-block">
           {state.roomCode}
         </span>
       )}
 
-      {/* Moderation & Reports quick button */}
       {state.phase !== "lobby" && (
         <button
           type="button"
@@ -225,12 +244,12 @@ export default function ModeratorPanel({
             setModerationTab(state.reports.length > 0 ? "reports" : "participants");
             setModerationModalOpen(true);
           }}
-          className={`relative inline-flex h-9 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold transition ${
+          className={`relative inline-flex h-8 items-center gap-1 rounded-xl border px-2 text-xs font-bold transition ${
             state.reports.length > 0
               ? "border-rose-200 bg-rose-50 text-rose-700"
-              : "border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:text-[#0B4CF5]"
+              : "border-slate-200 bg-white text-slate-600 hover:border-sky-200 hover:text-[#0B4CF5]"
           }`}
-          title="Bildirimler ve katılımcı moderasyonu"
+          title="Bildirimler ve moderasyon"
         >
           <Shield className="h-4 w-4" />
           {state.reports.length > 0 && (
@@ -241,7 +260,6 @@ export default function ModeratorPanel({
         </button>
       )}
 
-      {/* Compact Settings Menu (Pause, +15s, +30s, End Session) */}
       {state.phase !== "lobby" && (
         <div className="relative" ref={menuRef}>
           <button
@@ -250,15 +268,15 @@ export default function ModeratorPanel({
               setControlsMenuOpen((prev) => !prev);
               setConfirmEnd(false);
             }}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:border-blue-200 hover:text-[#0B4CF5]"
-            title="Oyun ayarları"
-            aria-label="Oyun ayarları"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:border-sky-200 hover:text-[#0B4CF5]"
+            title="Süre ve oturum ayarları"
+            aria-label="Süre ve oturum ayarları"
           >
             <Settings className="h-4 w-4" />
           </button>
 
           {controlsMenuOpen && (
-            <div className="absolute right-0 mt-2 w-56 rounded-2xl border border-blue-100 bg-white p-2 shadow-xl shadow-blue-900/10 animate-fade-in">
+            <div className="absolute right-0 mt-2 w-60 rounded-2xl border border-sky-100 bg-white p-2 shadow-xl shadow-blue-900/10 animate-fade-in">
               <button
                 type="button"
                 onClick={() => {
@@ -267,7 +285,7 @@ export default function ModeratorPanel({
                   );
                   setControlsMenuOpen(false);
                 }}
-                className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-bold text-[#0B1F4B] hover:bg-[#F4F8FF]"
+                className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-bold text-[#0B1F4B] hover:bg-[#F4F9FF]"
               >
                 {state.timer.paused ? (
                   <>
@@ -282,44 +300,47 @@ export default function ModeratorPanel({
                 )}
               </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  void runAction(() => onControlTimer("add15"));
-                  setControlsMenuOpen(false);
-                }}
-                className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-bold text-[#0B1F4B] hover:bg-[#F4F8FF]"
-              >
-                <Plus className="h-4 w-4 text-[#0B4CF5]" />
-                +15 sn Süre Uzat
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  void runAction(() => onControlTimer("add30"));
-                  setControlsMenuOpen(false);
-                }}
-                className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-bold text-[#0B1F4B] hover:bg-[#F4F8FF]"
-              >
-                <Plus className="h-4 w-4 text-[#0B4CF5]" />
-                +30 sn Süre Uzat
-              </button>
-
-              {/* Only visible in explicitly labeled Demo Mode */}
-              {state.isDemo && (
+              <div className="grid grid-cols-3 gap-1 px-1.5 py-1">
                 <button
                   type="button"
-                  onClick={() => {
-                    void runAction(onSeedDemo);
-                    setControlsMenuOpen(false);
-                  }}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-bold text-amber-800 hover:bg-amber-50"
+                  onClick={() => void runAction(() => onControlTimer("sub15"))}
+                  className="inline-flex items-center justify-center gap-0.5 rounded-xl border border-slate-200 bg-slate-50 py-2 text-xs font-bold text-slate-700 hover:border-sky-200 hover:bg-[#EEF6FF] hover:text-[#0B4CF5]"
+                  title="Süreyi 15 saniye azalt"
                 >
-                  <FlaskConical className="h-4 w-4 text-amber-600" />
-                  Demo Cevapları Ekle
+                  <Minus className="h-3 w-3" />
+                  15 sn
                 </button>
-              )}
+                <button
+                  type="button"
+                  onClick={() => void runAction(() => onControlTimer("add15"))}
+                  className="inline-flex items-center justify-center gap-0.5 rounded-xl border border-slate-200 bg-slate-50 py-2 text-xs font-bold text-slate-700 hover:border-sky-200 hover:bg-[#EEF6FF] hover:text-[#0B4CF5]"
+                  title="Süreye 15 saniye ekle"
+                >
+                  <Plus className="h-3 w-3" />
+                  15 sn
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void runAction(() => onControlTimer("add30"))}
+                  className="inline-flex items-center justify-center gap-0.5 rounded-xl border border-slate-200 bg-slate-50 py-2 text-xs font-bold text-slate-700 hover:border-sky-200 hover:bg-[#EEF6FF] hover:text-[#0B4CF5]"
+                  title="Süreye 30 saniye ekle"
+                >
+                  <Plus className="h-3 w-3" />
+                  30 sn
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setControlsMenuOpen(false);
+                  void runAction(onNextQuestion);
+                }}
+                className="mt-1 flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-bold text-[#0B4CF5] hover:bg-[#EEF6FF]"
+              >
+                <SkipForward className="h-4 w-4" />
+                {isLastQuestion ? "Oyunu Tamamla" : "Sonraki Soruya Geç"}
+              </button>
 
               <div className="my-1.5 border-t border-slate-100" />
 
@@ -367,15 +388,17 @@ export default function ModeratorPanel({
   );
 
   return (
-    <div className="min-h-screen w-full bg-[#F6F9FF] pb-12">
+    <div className="relative min-h-screen w-full bg-gradient-to-b from-[#E8F3FF] via-[#F5FAFF] to-white pb-12">
       <BrandHeader
         isDemo={state.isDemo}
         connectionStatus={connectionStatus}
+        snowEnabled={snowEnabled}
+        onToggleSnow={onToggleSnow}
         rightSlot={headerRight}
         onLeave={state.phase === "lobby" ? onLeave : undefined}
       />
 
-      <main className="mx-auto w-full max-w-4xl px-4 pt-6 animate-fade-in">
+      <main className="relative z-20 mx-auto w-full max-w-4xl px-4 pt-6 animate-fade-in">
         {actionError && (
           <div className="mb-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700">
             {actionError}
@@ -383,13 +406,11 @@ export default function ModeratorPanel({
         )}
 
         {/* =================================================================== */}
-        {/* 1. PRE-GAME LOBBY — KAHOOT-STYLE MINIMAL VIEW                       */}
-        {/* Only: Room code, Copy code button, Participant count, Start button  */}
-        {/* + Optional Question Settings drawer                                 */}
+        {/* 1. PRE-GAME LOBBY — KAHOOT-STYLE COZY VIEW                          */}
         {/* =================================================================== */}
         {state.phase === "lobby" && (
-          <div className="mx-auto max-w-md space-y-5 pt-4 animate-slide-up">
-            <section className="rounded-3xl border border-blue-100 bg-white p-7 text-center shadow-sm sm:p-9">
+          <div className="mx-auto max-w-md space-y-5 pt-3 animate-slide-up">
+            <section className="rounded-3xl border border-sky-100 bg-white/95 p-7 text-center shadow-sm sm:p-9">
               <p className="text-xs font-bold tracking-wider text-slate-400 uppercase">
                 Oda Kodu
               </p>
@@ -398,23 +419,43 @@ export default function ModeratorPanel({
                 {formattedCode}
               </p>
 
-              <button
-                type="button"
-                onClick={handleCopyCode}
-                className="mt-4 inline-flex min-h-[42px] items-center justify-center gap-2 rounded-full border border-blue-200 bg-[#F4F8FF] px-5 py-2 text-xs font-bold text-[#0B4CF5] transition hover:bg-[#EBF3FF]"
-              >
-                {copiedCode ? (
-                  <>
-                    <Check className="h-4 w-4 text-emerald-600" />
-                    Kopyalandı
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-4 w-4" />
-                    Kodu Kopyala
-                  </>
-                )}
-              </button>
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleCopyCode}
+                  className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full border border-sky-200 bg-[#F4F9FF] px-4 py-2 text-xs font-bold text-[#0B4CF5] transition hover:bg-[#E6F2FF]"
+                >
+                  {copiedType === "code" ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-emerald-600" />
+                      Kod Kopyalandı
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" />
+                      Kodu Kopyala
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleCopyLink}
+                  className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full border border-sky-200 bg-[#F4F9FF] px-4 py-2 text-xs font-bold text-[#0B4CF5] transition hover:bg-[#E6F2FF]"
+                >
+                  {copiedType === "link" ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-emerald-600" />
+                      Link Kopyalandı
+                    </>
+                  ) : (
+                    <>
+                      <Link2 className="h-3.5 w-3.5" />
+                      Linki Kopyala
+                    </>
+                  )}
+                </button>
+              </div>
 
               <div className="mt-7 flex items-center justify-center gap-2 text-[#0B1F4B]">
                 <Users className="h-5 w-5 text-[#0B4CF5]" />
@@ -426,12 +467,37 @@ export default function ModeratorPanel({
                 </span>
               </div>
 
+              {/* Cute live participant avatars strip */}
+              {connectedParticipants.length > 0 && (
+                <div className="mt-4 flex flex-wrap items-center justify-center gap-1.5">
+                  {connectedParticipants.slice(0, 14).map((p) => (
+                    <span
+                      key={p.sessionId}
+                      title={p.nickname}
+                      className="animate-pop-in"
+                    >
+                      <AvatarBadge
+                        avatarId={p.avatarId}
+                        color={p.avatarColor}
+                        size="sm"
+                      />
+                    </span>
+                  ))}
+                  {connectedParticipants.length > 14 && (
+                    <span className="rounded-full bg-[#EEF6FF] px-2.5 py-1 text-xs font-bold text-[#0B4CF5]">
+                      +{connectedParticipants.length - 14}
+                    </span>
+                  )}
+                </div>
+              )}
+
               <button
                 type="button"
                 disabled={enabledQuestionsCount === 0}
                 onClick={() => runAction(onStartGame)}
-                className="mt-7 flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl bg-[#0B4CF5] px-6 py-3.5 text-lg font-extrabold text-white shadow-md shadow-blue-600/20 transition hover:bg-[#093CC2] active:scale-[0.99] disabled:opacity-50"
+                className="relative mt-7 flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl bg-[#0B4CF5] px-6 py-3.5 text-lg font-extrabold text-white shadow-md shadow-blue-600/20 transition hover:bg-[#093CC2] active:scale-[0.99] disabled:opacity-50"
               >
+                <SnowCap visible={snowEnabled} variant="primary" />
                 <Play className="h-5 w-5 fill-current" />
                 <span>Oyunu Başlat</span>
               </button>
@@ -441,22 +507,22 @@ export default function ModeratorPanel({
               <button
                 type="button"
                 onClick={() => setQuestionSettingsOpen(true)}
-                className="inline-flex items-center gap-2 rounded-full border border-blue-100 bg-white px-4 py-2 text-xs font-bold text-slate-600 shadow-2xs transition hover:border-blue-300 hover:text-[#0B4CF5]"
+                className="inline-flex items-center gap-2 rounded-full border border-sky-200/80 bg-white/90 px-4 py-2 text-xs font-bold text-slate-600 shadow-2xs transition hover:border-[#0B4CF5] hover:text-[#0B4CF5]"
               >
                 <SlidersHorizontal className="h-3.5 w-3.5 text-[#0B4CF5]" />
-                <span>Soru Ayarları ({enabledQuestionsCount} soru seçili)</span>
+                <span>Soru &amp; Süre Ayarları ({enabledQuestionsCount} soru)</span>
               </button>
             </div>
           </div>
         )}
 
         {/* =================================================================== */}
-        {/* 2. PHASE 1 — ANSWERING (Active Q, Big Timer, Answer Count, Reveal)  */}
+        {/* 2. PHASE 1 — ANSWERING                                              */}
         {/* =================================================================== */}
         {state.phase === "answering" && (
           <div className="mx-auto max-w-xl space-y-5 pt-2 animate-fade-in">
-            <section className="space-y-6 rounded-3xl border border-blue-100 bg-white p-6 text-center shadow-sm sm:p-9">
-              <span className="inline-block rounded-full bg-[#EBF3FF] px-3.5 py-1 text-xs font-extrabold text-[#0B4CF5]">
+            <section className="space-y-6 rounded-3xl border border-sky-100 bg-white/95 p-6 text-center shadow-sm sm:p-9">
+              <span className="inline-block rounded-full bg-[#EEF6FF] px-3.5 py-1 text-xs font-extrabold text-[#0B4CF5]">
                 Soru {state.currentQuestionIndex + 1} / {state.totalQuestions}
               </span>
 
@@ -470,7 +536,7 @@ export default function ModeratorPanel({
                 large
               />
 
-              <div className="inline-flex items-center gap-2 rounded-2xl bg-[#F6F9FF] px-5 py-3 text-sm font-bold text-[#0B1F4B]">
+              <div className="inline-flex items-center gap-2 rounded-2xl bg-[#F4F9FF] px-5 py-3 text-sm font-bold text-[#0B1F4B]">
                 <span className="font-display text-xl font-extrabold text-[#0B4CF5] tabular-nums">
                   {state.submittedCount}
                 </span>
@@ -483,8 +549,9 @@ export default function ModeratorPanel({
                 <button
                   type="button"
                   onClick={() => runAction(() => onSetPhase("discover"))}
-                  className="inline-flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-[#0B4CF5] px-6 py-3.5 text-base font-extrabold text-white shadow-md shadow-blue-600/20 transition hover:bg-[#093CC2]"
+                  className="relative inline-flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-[#0B4CF5] px-6 py-3.5 text-base font-extrabold text-white shadow-md shadow-blue-600/20 transition hover:bg-[#093CC2]"
                 >
+                  <SnowCap visible={snowEnabled} variant="primary" />
                   <Eye className="h-5 w-5" />
                   <span>Cevapları Göster</span>
                 </button>
@@ -498,10 +565,10 @@ export default function ModeratorPanel({
         {/* =================================================================== */}
         {state.phase === "discover" && (
           <div className="space-y-5 animate-fade-in">
-            <section className="flex flex-col justify-between gap-4 rounded-3xl border border-blue-100 bg-white p-5 shadow-xs sm:flex-row sm:items-center sm:p-6">
+            <section className="flex flex-col justify-between gap-4 rounded-3xl border border-sky-100 bg-white/95 p-5 shadow-xs sm:flex-row sm:items-center sm:p-6">
               <div className="min-w-0 space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded-full bg-[#EBF3FF] px-3 py-0.5 text-xs font-extrabold text-[#0B4CF5]">
+                  <span className="rounded-full bg-[#EEF6FF] px-3 py-0.5 text-xs font-extrabold text-[#0B4CF5]">
                     Keşfet &amp; Bağlan • Soru {state.currentQuestionIndex + 1}/
                     {state.totalQuestions}
                   </span>
@@ -519,15 +586,16 @@ export default function ModeratorPanel({
               <button
                 type="button"
                 onClick={() => runAction(() => onSetPhase("share"))}
-                className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-2xl bg-[#0B4CF5] px-5 py-3 text-sm font-extrabold text-white shadow-sm transition hover:bg-[#093CC2]"
+                className="relative inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-2xl bg-[#0B4CF5] px-5 py-3 text-sm font-extrabold text-white shadow-sm transition hover:bg-[#093CC2]"
               >
+                <SnowCap visible={snowEnabled} variant="primary" />
                 <span>Paylaşım Aşamasına Geç</span>
                 <ArrowRight className="h-4 w-4" />
               </button>
             </section>
 
             {currentQData && currentQData.answers.length === 0 ? (
-              <div className="rounded-3xl border border-blue-100 bg-white p-10 text-center text-sm font-semibold text-slate-500">
+              <div className="rounded-3xl border border-sky-100 bg-white/95 p-10 text-center text-sm font-semibold text-slate-500">
                 Bu soru için henüz cevap gönderilmedi.
               </div>
             ) : (
@@ -551,15 +619,15 @@ export default function ModeratorPanel({
         )}
 
         {/* =================================================================== */}
-        {/* 4. PHASE 3 — SHARE (Highlighted Answers + All Answers + Next Q)     */}
+        {/* 4. PHASE 3 — SHARE                                                  */}
         {/* =================================================================== */}
         {state.phase === "share" && (
           <div className="space-y-5 animate-fade-in">
-            <section className="flex flex-col justify-between gap-4 rounded-3xl border border-[#0B4CF5]/30 bg-white p-5 shadow-xs sm:flex-row sm:items-center sm:p-6">
+            <section className="flex flex-col justify-between gap-4 rounded-3xl border border-[#0B4CF5]/30 bg-white/95 p-5 shadow-xs sm:flex-row sm:items-center sm:p-6">
               <div className="min-w-0 space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="rounded-full bg-[#0B4CF5] px-3 py-0.5 text-xs font-extrabold text-white">
-                    Paylaşım • Soru {state.currentQuestionIndex + 1}/
+                    Paylaş • Soru {state.currentQuestionIndex + 1}/
                     {state.totalQuestions}
                   </span>
                   <CountdownTimer
@@ -576,8 +644,9 @@ export default function ModeratorPanel({
               <button
                 type="button"
                 onClick={() => runAction(onNextQuestion)}
-                className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-2xl bg-[#0B4CF5] px-5 py-3 text-sm font-extrabold text-white shadow-sm transition hover:bg-[#093CC2]"
+                className="relative inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-2xl bg-[#0B4CF5] px-5 py-3 text-sm font-extrabold text-white shadow-sm transition hover:bg-[#093CC2]"
               >
+                <SnowCap visible={snowEnabled} variant="primary" />
                 <span>{isLastQuestion ? "Oyunu Bitir" : "Sonraki Soru"}</span>
                 <ArrowRight className="h-4 w-4" />
               </button>
@@ -636,11 +705,11 @@ export default function ModeratorPanel({
       </main>
 
       {/* ===================================================================== */}
-      {/* OPTIONAL MODAL: Question Settings & Phase Durations (Lobby)           */}
+      {/* OPTIONAL MODAL: Question & Duration Settings (Lobby)                  */}
       {/* ===================================================================== */}
       {questionSettingsOpen && state.phase === "lobby" && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1F4B]/45 p-4 backdrop-blur-xs animate-fade-in"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1F4B]/40 p-4 backdrop-blur-xs animate-fade-in"
           onClick={() => setQuestionSettingsOpen(false)}
         >
           <div
@@ -650,11 +719,10 @@ export default function ModeratorPanel({
             <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
               <div>
                 <h2 className="font-display text-lg font-extrabold text-[#0B1F4B]">
-                  Soru Ayarları
+                  Soru &amp; Süre Ayarları
                 </h2>
                 <p className="text-xs text-slate-500">
-                  {enabledQuestionsCount} soru seçili • Süreleri ve soruları
-                  düzenleyebilirsin
+                  {enabledQuestionsCount} soru seçili
                 </p>
               </div>
               <button
@@ -668,8 +736,7 @@ export default function ModeratorPanel({
             </div>
 
             <div className="flex-1 space-y-5 overflow-y-auto p-5">
-              {/* Compact Phase Durations Row */}
-              <div className="grid grid-cols-3 gap-2.5 rounded-2xl bg-[#F6F9FF] p-3.5">
+              <div className="grid grid-cols-3 gap-2.5 rounded-2xl bg-[#F4F9FF] p-3.5">
                 <label className="space-y-1 text-center">
                   <span className="block text-[11px] font-bold text-slate-500">
                     Cevapla (sn)
@@ -683,7 +750,7 @@ export default function ModeratorPanel({
                     onChange={(e) =>
                       handleDurationChange("answeringSec", e.target.value)
                     }
-                    className="w-full rounded-xl border border-blue-200 bg-white py-1.5 text-center font-mono text-sm font-bold text-[#0B1F4B]"
+                    className="w-full rounded-xl border border-sky-200 bg-white py-1.5 text-center font-mono text-sm font-bold text-[#0B1F4B]"
                   />
                 </label>
                 <label className="space-y-1 text-center">
@@ -699,7 +766,7 @@ export default function ModeratorPanel({
                     onChange={(e) =>
                       handleDurationChange("discoverSec", e.target.value)
                     }
-                    className="w-full rounded-xl border border-blue-200 bg-white py-1.5 text-center font-mono text-sm font-bold text-[#0B1F4B]"
+                    className="w-full rounded-xl border border-sky-200 bg-white py-1.5 text-center font-mono text-sm font-bold text-[#0B1F4B]"
                   />
                 </label>
                 <label className="space-y-1 text-center">
@@ -715,19 +782,18 @@ export default function ModeratorPanel({
                     onChange={(e) =>
                       handleDurationChange("shareSec", e.target.value)
                     }
-                    className="w-full rounded-xl border border-blue-200 bg-white py-1.5 text-center font-mono text-sm font-bold text-[#0B1F4B]"
+                    className="w-full rounded-xl border border-sky-200 bg-white py-1.5 text-center font-mono text-sm font-bold text-[#0B1F4B]"
                   />
                 </label>
               </div>
 
-              {/* Questions List */}
               <div className="space-y-2">
                 {state.questions.map((q, index) => (
                   <div
                     key={q.id}
                     className={`flex items-start gap-2.5 rounded-2xl border p-3 ${
                       q.enabled
-                        ? "border-blue-200 bg-[#F8FBFF]"
+                        ? "border-sky-200 bg-[#F7FBFF]"
                         : "border-slate-200/80 bg-white opacity-65"
                     }`}
                   >
@@ -746,7 +812,7 @@ export default function ModeratorPanel({
                             maxLength={MAX_QUESTION_LENGTH}
                             value={editingText}
                             onChange={(e) => setEditingText(e.target.value)}
-                            className="min-w-0 flex-1 rounded-xl border border-blue-300 bg-white px-3 py-1.5 text-sm text-[#0B1F4B]"
+                            className="min-w-0 flex-1 rounded-xl border border-sky-300 bg-white px-3 py-1.5 text-sm text-[#0B1F4B]"
                           />
                           <button
                             type="button"
@@ -769,7 +835,7 @@ export default function ModeratorPanel({
                           type="button"
                           onClick={() => moveQuestion(index, -1)}
                           disabled={index === 0}
-                          className="rounded-lg p-1.5 text-slate-400 hover:bg-blue-100 hover:text-[#0B4CF5] disabled:opacity-30"
+                          className="rounded-lg p-1.5 text-slate-400 hover:bg-sky-100 hover:text-[#0B4CF5] disabled:opacity-30"
                         >
                           <ArrowUp className="h-3.5 w-3.5" />
                         </button>
@@ -777,7 +843,7 @@ export default function ModeratorPanel({
                           type="button"
                           onClick={() => moveQuestion(index, 1)}
                           disabled={index === state.questions.length - 1}
-                          className="rounded-lg p-1.5 text-slate-400 hover:bg-blue-100 hover:text-[#0B4CF5] disabled:opacity-30"
+                          className="rounded-lg p-1.5 text-slate-400 hover:bg-sky-100 hover:text-[#0B4CF5] disabled:opacity-30"
                         >
                           <ArrowDown className="h-3.5 w-3.5" />
                         </button>
@@ -787,7 +853,7 @@ export default function ModeratorPanel({
                             setEditingId(q.id);
                             setEditingText(q.text);
                           }}
-                          className="rounded-lg p-1.5 text-slate-400 hover:bg-blue-100 hover:text-[#0B4CF5]"
+                          className="rounded-lg p-1.5 text-slate-400 hover:bg-sky-100 hover:text-[#0B4CF5]"
                         >
                           <Edit3 className="h-3.5 w-3.5" />
                         </button>
@@ -804,7 +870,7 @@ export default function ModeratorPanel({
                   value={newQuestionText}
                   onChange={(e) => setNewQuestionText(e.target.value)}
                   placeholder="Yeni soru ekle..."
-                  className="min-w-0 flex-1 rounded-2xl border border-blue-200 bg-[#F8FBFF] px-4 py-2.5 text-sm text-[#0B1F4B] focus:border-[#0B4CF5] focus:bg-white focus:outline-none"
+                  className="min-w-0 flex-1 rounded-2xl border border-sky-200 bg-[#F7FBFF] px-4 py-2.5 text-sm text-[#0B1F4B] focus:border-[#0B4CF5] focus:bg-white focus:outline-none"
                 />
                 <button
                   type="submit"
@@ -831,11 +897,11 @@ export default function ModeratorPanel({
       )}
 
       {/* ===================================================================== */}
-      {/* COMPACT MODERATION MODAL (Reports + Participants, out of main flow)   */}
+      {/* COMPACT MODERATION MODAL (Reports + Participants)                     */}
       {/* ===================================================================== */}
       {moderationModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1F4B]/45 p-4 backdrop-blur-xs animate-fade-in"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1F4B]/40 p-4 backdrop-blur-xs animate-fade-in"
           onClick={() => setModerationModalOpen(false)}
         >
           <div

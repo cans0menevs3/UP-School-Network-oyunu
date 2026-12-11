@@ -9,13 +9,16 @@ import type { AckResult, ParticipantRoomSnapshot } from "../../shared/types";
 import AvatarBadge from "../components/AvatarBadge";
 import BrandHeader from "../components/BrandHeader";
 import CountdownTimer from "../components/CountdownTimer";
+import SnowCap from "../components/SnowCap";
 import type { ConnectionStatus } from "../hooks/useConnectSocket";
 
 interface LiveQuestionScreenProps {
   state: ParticipantRoomSnapshot;
   connectionStatus: ConnectionStatus;
   clockOffsetMs: number;
-  onSubmitAnswer: (text: string) => Promise<AckResult>;
+  snowEnabled: boolean;
+  onToggleSnow: () => void;
+  onSubmitAnswer: (text: string) => Promise<AckResult<unknown>>;
   onLeave: () => void;
   onOpenPreviousQuestions?: () => void;
 }
@@ -24,6 +27,8 @@ export default function LiveQuestionScreen({
   state,
   connectionStatus,
   clockOffsetMs,
+  snowEnabled,
+  onToggleSnow,
   onSubmitAnswer,
   onLeave,
   onOpenPreviousQuestions,
@@ -57,28 +62,30 @@ export default function LiveQuestionScreen({
   const remainingChars = MAX_ANSWER_LENGTH - text.length;
 
   return (
-    <div className="min-h-screen w-full bg-[#F6F9FF] pb-10">
+    <div className="relative min-h-screen w-full bg-gradient-to-b from-[#E8F3FF] via-[#F5FAFF] to-white pb-10">
       <BrandHeader
         isDemo={state.isDemo}
         connectionStatus={connectionStatus}
+        snowEnabled={snowEnabled}
+        onToggleSnow={onToggleSnow}
         rightSlot={
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F4F8FF] px-2.5 py-1 text-xs font-bold text-[#0B1F4B]">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EEF6FF] px-2.5 py-1 text-xs font-bold text-[#0B1F4B]">
             <AvatarBadge
               avatarId={state.me.avatarId}
               color={state.me.avatarColor}
               size="sm"
             />
-            <span className="max-w-[120px] truncate">{state.me.nickname}</span>
+            <span className="max-w-[110px] truncate">{state.me.nickname}</span>
           </span>
         }
         onLeave={onLeave}
       />
 
-      <main className="mx-auto mt-5 w-full max-w-lg space-y-4 px-4 animate-fade-in">
+      <main className="relative z-20 mx-auto mt-5 w-full max-w-lg space-y-4 px-4 animate-fade-in">
         {/* Question & Countdown Card */}
-        <section className="rounded-3xl border border-blue-100 bg-white p-5 shadow-xs sm:p-6">
+        <section className="rounded-3xl border border-sky-100 bg-white/95 p-5 shadow-xs sm:p-6">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-bold text-[#0B4CF5]">
+            <span className="rounded-full bg-[#EEF6FF] px-3 py-1 text-xs font-extrabold text-[#0B4CF5]">
               Soru {qNumber} / {state.totalQuestions}
             </span>
             <CountdownTimer
@@ -95,7 +102,7 @@ export default function LiveQuestionScreen({
 
         {/* Submitted Confirmation OR Clean Answer Input */}
         {state.hasSubmittedCurrent ? (
-          <section className="rounded-3xl border border-emerald-200 bg-white p-6 text-center shadow-xs animate-pop-in">
+          <section className="rounded-3xl border border-emerald-200 bg-white/95 p-6 text-center shadow-xs animate-pop-in">
             <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-600">
               <CheckCircle2 className="h-7 w-7" />
             </div>
@@ -105,7 +112,7 @@ export default function LiveQuestionScreen({
             </h2>
 
             {state.myCurrentAnswerText && (
-              <p className="mt-3 rounded-2xl bg-[#F6F9FF] p-3.5 text-sm font-medium text-slate-700">
+              <p className="mt-3 rounded-2xl bg-[#F4F9FF] p-3.5 text-sm font-medium text-slate-700">
                 &ldquo;{state.myCurrentAnswerText}&rdquo;
               </p>
             )}
@@ -114,7 +121,7 @@ export default function LiveQuestionScreen({
               <button
                 type="button"
                 onClick={onOpenPreviousQuestions}
-                className="mt-4 inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-white px-4 py-2 text-xs font-bold text-[#0B4CF5] hover:bg-[#F4F8FF]"
+                className="mt-4 inline-flex items-center gap-1.5 rounded-xl border border-sky-200 bg-white px-4 py-2 text-xs font-bold text-[#0B4CF5] hover:bg-[#F4F9FF]"
               >
                 <History className="h-3.5 w-3.5" />
                 Önceki Sorular
@@ -131,7 +138,7 @@ export default function LiveQuestionScreen({
         ) : (
           <form
             onSubmit={handleSubmit}
-            className="space-y-3.5 rounded-3xl border border-blue-100 bg-white p-5 shadow-xs sm:p-6"
+            className="space-y-3.5 rounded-3xl border border-sky-100 bg-white/95 p-5 shadow-xs sm:p-6"
           >
             <div>
               <textarea
@@ -145,7 +152,7 @@ export default function LiveQuestionScreen({
                 }}
                 placeholder="Cevabını buraya yaz..."
                 aria-label="Cevabın"
-                className="w-full resize-none rounded-2xl border-2 border-blue-100 bg-[#F8FBFF] p-4 text-base text-[#0B1F4B] placeholder:text-slate-400 focus:border-[#0B4CF5] focus:bg-white focus:outline-none"
+                className="w-full resize-none rounded-2xl border-2 border-sky-100 bg-[#F7FBFF] p-4 text-base text-[#0B1F4B] placeholder:text-slate-400 focus:border-[#0B4CF5] focus:bg-white focus:outline-none"
               />
               <div className="mt-2 flex items-start justify-between gap-3 text-xs">
                 <p className="text-slate-500">{PRIVACY_REMINDER_TEXT}</p>
@@ -168,8 +175,9 @@ export default function LiveQuestionScreen({
             <button
               type="submit"
               disabled={submitting || !text.trim()}
-              className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-[#0B4CF5] px-5 py-3 text-base font-bold text-white shadow-sm transition hover:bg-[#093CC2] disabled:opacity-50"
+              className="relative flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-[#0B4CF5] px-5 py-3 text-base font-bold text-white shadow-sm transition hover:bg-[#093CC2] disabled:opacity-50"
             >
+              <SnowCap visible={snowEnabled} variant="primary" />
               <Send className="h-4 w-4" />
               <span>{submitting ? "Gönderiliyor..." : "Gönder"}</span>
             </button>

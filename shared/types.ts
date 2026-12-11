@@ -2,6 +2,8 @@ export type RoomPhase = "lobby" | "answering" | "discover" | "share" | "ended";
 
 export type ReactionType = "heart" | "sparkle" | "clap" | "bulb" | "smile";
 
+export type TimerControlAction = "pause" | "resume" | "add15" | "add30" | "sub15";
+
 export type AvatarId =
   | "panda"
   | "fox"
@@ -34,6 +36,13 @@ export interface RoomTimerState {
   totalMs: number;
   paused: boolean;
   serverNow: number;
+}
+
+export interface LobbyPeer {
+  sessionId: string;
+  nickname: string;
+  avatarId: AvatarId;
+  avatarColor: string;
 }
 
 export interface CommentItem {
@@ -114,6 +123,7 @@ export interface ParticipantRoomSnapshot {
   phase: RoomPhase;
   connectedCount: number;
   submittedCount: number;
+  lobbyPeers: LobbyPeer[];
   currentQuestionIndex: number;
   totalQuestions: number;
   currentQuestion: { index: number; id: string; text: string } | null;
@@ -141,6 +151,52 @@ export interface ModeratorRoomSnapshot {
   reports: ReportAlert[];
   timer: RoomTimerState;
   endedAt: number | null;
+}
+
+// -----------------------------------------------------------------------------
+// Lightweight Delta Payloads (avoids full-room re-serialization on high-freq ops)
+// -----------------------------------------------------------------------------
+export interface RoomCountsDelta {
+  connectedCount: number;
+  submittedCount: number;
+  lobbyPeers?: LobbyPeer[];
+}
+
+export interface RoomTimerDelta {
+  timer: RoomTimerState;
+}
+
+export interface RoomReactionDelta {
+  answerId: string;
+  reactions: Record<ReactionType, number>;
+  actorSessionId: string;
+  reaction: ReactionType;
+  active: boolean;
+}
+
+export interface RoomCommentAddedDelta {
+  answerId: string;
+  comment: CommentItem;
+}
+
+export interface RoomAnswerHighlightedDelta {
+  answerId: string;
+  highlighted: boolean;
+}
+
+export interface RoomAnswerRemovedDelta {
+  answerId: string;
+}
+
+export interface RoomCommentRemovedDelta {
+  answerId: string;
+  commentId: string;
+}
+
+export interface ModAnswerPreviewDelta {
+  questionIndex: number;
+  answer: AnswerCardItem;
+  submittedCount: number;
 }
 
 export interface AckResult<T = Record<string, never>> {

@@ -1,76 +1,50 @@
-# 700 Katılımcılık Etkinlik İçin Yük Testi Planı ve Mevcut Test Sonuçları
+# Otomatik Yük Testi Sonuçları, Hosting Limitleri ve 700 Kullanıcı Kapasite Raporu
 
-## 1. Gerçekleştirilen Yerel Test Sonuçları (Bugün Ölçülenler)
+## 1. Gerçekleştirilen Otomatik Sanal Kullanıcı Test Sonuçları
 
-Uygulama üzerinde aşağıdaki testler **gerçek Node.js + Socket.IO sunucusu** ve gerçek WebSocket istemcileriyle çalıştırılmıştır:
+Test aracı: [tests/load-suite.ts](../tests/load-suite.ts) (gerçek Node.js + Express + Socket.IO sunucusu ve gerçek WebSocket `socket.io-client` istemcileri).
 
-### A. Fonksiyonel ve Güvenlik Entegrasyon Testleri (`npm run test`)
-- **Sonuç:** 7 / 7 test başarılı (0 hata, toplam ~792 ms)
-- **Doğrulanan akışlar:**
-  - Çoklu cihaz/istemci aynı odaya katılım ve benzersiz geçici takma ad üretimi
-  - Oda izolasyonu (Oda A ile Oda B arasında sıfır veri paylaşımı)
-  - Moderatör gizli token yetkilendirmesi (katılımcı ve başka oda moderatörü `UNAUTHORIZED` ile reddedildi)
-  - Senkronize soru ve sunucu-otoriter geri sayım zamanlayıcısı
-  - Aşama 1 cevap gizliliği (cevap açılmadan önce katılımcı payload'ında sıfır cevap)
-  - Mükerrer cevap engeli, 150 karakter sınırı, link/e-posta/telefon/sosyal medya filtresi
-  - Gerçek zamanlı tepkiler, kart altı yorumlar, öne çıkarma ve önceki soruları görüntüleme
-  - Sayfa yenileme / kopma sonrası `reconnectToken` ile aynı kimlikle geri bağlanma
-  - Oturum sonlandırmada yorumların kilitlenmesi ve geçici oda verilerinin bellekten temizlenmesi
-  - Terk edilen odaların otomatik süre aşımı temizliği
+> **Şeffaflık Notu:** Aşağıdaki ölçümler tek bir Windows geliştirme makinesinde loopback (`127.0.0.1`) üzerinden, sunucu ile tüm sanal istemciler aynı Node.js sürecinde çalışırken alınmıştır. Gerçek internet gecikmesi (TLS + mobil 4G/Wi-Fi) ve hedef bulut sunucusunun vCPU/RAM sınırları üretim öncesi ayrı olarak doğrulanmalıdır.
 
-### B. Yerel Çoklu Oda Yük Simülasyonu (`npx tsx tests/load-sim.ts 3 25`)
-> **Önemli Not:** Bu test tek bir Windows geliştirme makinesinde loopback (`127.0.0.1`) üzerinden çalıştırılmıştır; gerçek 700 kişilik internet/TLS trafiğinin yerine geçmez.
+### A. Optimizasyon Öncesi vs Sonrası (Tespit Edilen Darboğaz ve Düzeltme)
+- **Tespit edilen darboğaz:** İlk 700 kullanıcılık (7×100) sentetik tepki patlamasında her tekil emoji tıklaması odaya ayrı ayrı yayınlandığı için tepki ACK p95 gecikmesi **1.027,1 ms** (1.000 kullanıcıda **1.356,8 ms**) seviyesine yükseldi.
+- **Uygulanan çözüm:**
+  1. Tüm yüksek frekanslı etkileşimler (sayılar, zamanlayıcı, yorumlar, öne çıkarma, silme) tam oda snapshot'ı yerine hafif artımlı delta paketlerine geçirildi.
+  2. Emoji tepkileri için **60 ms oda bazlı toplu birleştirme (`room:reactionsBatch`)** eklendi ve `perMessageDeflate: false` yapılarak küçük paketlerdeki zlib CPU yükü kaldırıldı.
+- **Ölçülen kazanç:** 700 kullanıcıda tepki p95 gecikmesi **1.027,1 ms → 85,4 ms** (12× iyileşme), 100 tek odada **194,5 ms → 15,5 ms** (12,5× iyileşme), 1.000 kullanıcıda **1.356,8 ms → 356,5 ms** (3,8× iyileşme) oldu.
 
-| Ölçüm | Gerçekleşen Değer |
-| --- | --- |
-| Eşzamanlı Oda Sayısı | 3 |
-| Oda Başına Katılımcı | 25 |
-| Toplam Eşzamanlı Katılımcı | 75 (+ 3 moderatör = 78 WebSocket) |
-| 75 Katılımcının Odaya Katılım Süresi | 55 ms |
-| 75 Eşzamanlı Cevap Gönderimi | 7 ms (75 / 75 başarılı) |
-| 75 Eşzamanlı Tepki İşleme | 6 ms (75 / 75 başarılı) |
-| Toplam Süreç Belleği (Sunucu + 78 test istemcisi) | 94.8 MB RSS / 21.2 MB Heap |
-| Toplam Test Süresi | 92 ms |
+### B. Optimizasyon Sonrası Ölçülen Değerler (`npx tsx tests/load-suite.ts`)
+
+| Senaryo | Bağlantı Başarısı | Hata / Kayıp Mesaj | Katılım p95 | Cevap p95 | Tepki p95 | Yorum p95 | Açılım & İzolasyon | Süreç Belleği (Sunucu + Clientlar) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **1. Tek Oda (1×100)** + Timer + Reconnect | **%100** (100/100) | 0 hata / 0 kayıp | 17,5 ms | 13,0 ms | 15,5 ms (300 tepki) | 76,5 ms (50 yorum) | %100 açılım, 0 sızıntı, %100 timer, %100 reconnect (20/20) | 126,2 MB RSS / 30,5 MB Heap |
+| **2. Hedef Etkinlik (7×100 = 700)** | **%100** (700/700) | 0 hata / 0 kayıp | 12,0 ms | 81,8 ms | 85,4 ms (1.400 tepki) | 489,9 ms (175 yorum) | %100 açılım, 0 sızıntı | 212,5 MB RSS / 40,4 MB Heap |
+| **3. Kapasite Payı (10×100 = 1.000)** | **%100** (1.000/1000) | 0 hata / 0 kayıp | 36,8 ms | 317,4 ms | 356,5 ms (1.000 tepki) | 820,2 ms (150 yorum) | %100 açılım, 0 sızıntı | 224,5 MB RSS / 58,5 MB Heap |
+
+- **Sürekli Kısa Soak Testi (30,8 sn, 60 kullanıcı, 18 tur / 3+ tam oturum):** 1.680/1.680 işlem başarılı (0 hata). Heap başlangıçta `44,5 MB` iken oturum temizlikleri ve GC ile `21,3 – 34,5 MB` bandında sabit kaldı (bellek sızıntısı gözlenmedi).
+- **20 Dakikalık Kesintisiz Soak Testi Durumu:** `tests/load-suite.ts --soak-minutes=20` komutu hazırdır ancak bu oturumda tam 20 dakika boyunca çalıştırılmamıştır; büyük etkinlikten önce hedef sunucuda 20 dakika kesintisiz çalıştırılması zorunludur.
 
 ---
 
-## 2. 700 Eşzamanlı Katılımcı (7–10 Oda × 70–100 Kişi) İçin Aşamalı Yük Testi Planı
+## 2. Etkinlik İçin Uygun Hosting Seçenekleri ve Limitler
 
-Büyük açılış etkinliğinden **en az 1 hafta önce** hedef üretim (production) ortamında aşağıdaki 3 kademeli yük testi yapılmalıdır:
+Uygulama geçici oda durumunu tek Node.js sürecinde (RAM'de) tuttuğu için **tek instance (1 replica)**, **uyku modu kapalı (always-on)** ve **kalıcı WebSocket destekli** bir ortam seçilmelidir.
 
-### Kademe 1 — 200 Katılımcı (2 Oda × 100 Kişi)
-- **Hedef:** Tek bir Node.js örneğinin (en az 1 vCPU / 1 GB RAM, WebSocket destekli reverse proxy arkasında) 2 büyük odada CPU, RAM ve event-loop gecikmesini ölçmek.
-- **Araç:** Ayrı bir yük üreteci makineden `k6` (xk6-websockets) veya `Artillery` (`artillery-engine-socketio-v3`) ya da dağıtık Node.js worker'ları (`tests/load-sim.ts` hedef URL parametresi eklenerek).
-
-### Kademe 2 — 700 Katılımcı (8 Oda × 88 Kişi)
-- **Senaryo (Gerçek Etkinlik Akışı):**
-  1. 0–2. dakika: 700 kullanıcı 120 saniye içinde kademeli bağlanır (ramp-up).
-  2. 2–3. dakika: 8 moderatör 10 saniye arayla Soru 1'i başlatır; %85 katılım (~600 cevap) 60 sn içinde gönderilir.
-  3. 3–4.5. dakika: Aşama 2 (Keşfet & Bağlan) açılır; katılımcı başına ortalama 4 emoji tepkisi + 1 yorum (~2.800 tepki + ~700 yorum / 90 sn).
-  4. 4.5–5.5. dakika: %15 katılımcı (105 kişi) mobil Zoom geçişini simüle etmek için bağlantıyı kesip 5 sn sonra `reconnectToken` ile geri bağlanır.
-  5. 5.5–15. dakika: 5 soruluk tam oturum tamamlanır ve tüm odalar sonlandırılır.
-
-### Kademe 3 — Pik Stres Testi (1.000 Katılımcı, %40 Güvenlik Payı)
-- Aynı anda 1.000 bağlantı ile dosya tanımlayıcı (`ulimit -n >= 4096`), reverse proxy WebSocket limitleri ve bellek geri kazanımı doğrulanır.
+| Seçenek | Uygunluk | Önerilen Kaynak | WebSocket & Limit Notları |
+| --- | --- | --- | --- |
+| **Railway (Hobby / Pro — Tek Servis)** | Pilot + 700 kişi için çok kolay | 2 vCPU / 2 GB RAM (1 replica) | Kalıcı WebSocket destekler, uyku modu kapatılabilir, otomatik HTTPS. |
+| **Fly.io (Dedicated/Shared 2x — `fra` veya `ams`)** | 700–1.000 kişi için yüksek performans | `shared-cpu-2x` veya `performance-1x` (2 GB RAM, `min_machines_running = 1`) | Düşük gecikme (Avrupa bölgesi), WebSocket proxy limiti yüksek, `auto_stop_machines = "off"` yapılmalı. |
+| **Render (Standard Web Service)** | Pilot + 700 kişi için uygun | 1–2 CPU / 2 GB RAM (Free tier KULLANILMAMALI) | Free tier 15 dk hareketsizlikte uyur ve 512 MB RAM ile sınırlıdır; etkinlik günü için ücretli Standard plan gerekir. |
+| **Hetzner / DigitalOcean Tek VM + Caddy (HTTPS)** | En öngörülebilir kapasite ve düşük maliyet | 2–4 vCPU / 4 GB RAM (Ubuntu + Caddy reverse proxy) | Proxy zaman aşımı veya platform WebSocket kotası yok; `ulimit -n 8192` kolayca ayarlanır. |
+| **Cloudflare Quick Tunnel (mevcut pilot)** | Yalnızca bugünkü 3–5 kişilik küçük pilot | Yerel bilgisayar | Üretim / 700 kişi için **uygun değildir** (uptime garantisi yoktur, yerel bilgisayar + ev internetine bağlıdır). |
+| **Vercel / Netlify Serverless** | **UYGUN DEĞİL** | — | Serverless fonksiyonlar kalıcı Socket.IO WebSocket bağlantılarını ve in-memory oda durumunu desteklemez. |
 
 ---
 
-## 3. Başarı Kriterleri (Go / No-Go Eşikleri)
+## 3. Sunucu Yeniden Başlatıldığında Oturumların Korunması Değerlendirmesi
 
-| Metrik | Kabul Eşiği |
-| --- | --- |
-| Bağlantı başarı oranı | ≥ %99.5 |
-| Mesaj / durum yayını p95 gecikmesi | ≤ 500 ms |
-| Cevap / yorum ACK hata oranı | ≤ %0.5 (rate-limit hariç) |
-| Sunucu CPU kullanımı (700 kişi, pik an) | ≤ %70 |
-| Node.js Heap kullanımı | ≤ 400 MB (oturum sonrası başlangıç seviyesine dönmeli) |
-| Event-loop lag (p95) | ≤ 100 ms |
-
----
-
-## 4. 700 Kişi İçin Mimari Ölçekleme Notları
-
-- **Mevcut optimizasyon:** Sunucu, oda başına **50 ms leading+trailing yayın birleştirme (coalescing)** uygular. Bir odada 100 kişi aynı saniyede tepki verdiğinde 100 × 100 = 10.000 paket yerine en fazla ~20 birleştirilmiş güncelleme gönderilir.
-- **Tek örnek kapasitesi:** Tek bir 2 vCPU / 2 GB RAM konteyner (ör. Fly.io / Railway / Render Starter+ veya Dedicated VM) üzerinde sticky-session ihtiyacı olmadan tüm 700 bağlantıyı yönetmek en basit ve güvenilir yaklaşımdır.
-- **Dikkat:** `in-memory` oda depolaması kullanıldığı için sunucu **tek instance (1 replica)** olarak çalıştırılmalıdır. Birden fazla instance gerekirse Socket.IO Redis Adapter + Redis geçici state gerekir (pilot ve 700 kişilik tek etkinlik için tek güçlü instance önerilir).
-- **Ek optimizasyon adayı (yük testinde p95 > 500 ms çıkarsa):** `participant:state` tam snapshot'ı yerine delta (artımlı) olaylar (`answer:added`, `reaction:updated`, `comment:added`) gönderilerek bant genişliği %80+ azaltılabilir.
+- **Mevcut tasarım (tamamen RAM / in-memory):** Gizlilik ve veri minimizasyonu gereği oturum verisi diske yazılmaz; oturum kapanınca veya süreç kapanınca kalıntı kalmaz.
+- **Risk:** Etkinlik sırasında beklenmeyen bir sunucu yeniden başlatması (crash/deploy) olursa aktif odalar sıfırlanır.
+- **Önerilen pratik denge:**
+  1. Etkinlik günü sunucuda otomatik deploy/restart ve uyku modu kapatılmalı, tek stabil sürüm önceden çalıştırılmalıdır.
+  2. İleride yeniden başlatma dayanıklılığı istenirse, **kalıcı veritabanı yerine** yalnızca kısa TTL'li (örn. 1 saat) ve şifreli **Redis (volatile / no-AOF)** snapshot katmanı eklenebilir; oturum bittiğinde Redis anahtarı anında `DEL` edilir. Bu pilot ve tek etkinlik için karmaşıklık yaratmaması adına şimdilik eklenmemiştir.

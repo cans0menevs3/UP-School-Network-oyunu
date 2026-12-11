@@ -10,6 +10,8 @@ import type {
   AnswerCardItem,
   AvatarId,
   CommentItem,
+  LobbyPeer,
+  ModAnswerPreviewDelta,
   ModeratorQuestionView,
   ModeratorRoomSnapshot,
   ParticipantRoomSnapshot,
@@ -19,8 +21,16 @@ import type {
   ReactionType,
   ReportAlert,
   RevealedQuestionView,
+  RoomAnswerHighlightedDelta,
+  RoomAnswerRemovedDelta,
+  RoomCommentAddedDelta,
+  RoomCommentRemovedDelta,
+  RoomCountsDelta,
   RoomPhase,
+  RoomReactionDelta,
+  RoomTimerDelta,
   RoomTimerState,
+  TimerControlAction,
 } from "../shared/types.ts";
 import {
   DEMO_ANSWERS_BY_QUESTION_ID,
@@ -41,6 +51,8 @@ const VALID_REACTIONS = new Set<ReactionType>([
   "bulb",
   "smile",
 ]);
+
+const MAX_LOBBY_PEERS_IN_SNAPSHOT = 36;
 
 interface InternalComment {
   id: string;
@@ -95,7 +107,6 @@ interface InternalQuestionState {
 interface InternalRoom {
   roomCode: string;
   moderatorToken: string;
-  moderatorCodeId: string;
   isDemo: boolean;
   phase: RoomPhase;
   createdAt: number;
@@ -106,7 +117,7 @@ interface InternalRoom {
   activeQuestions: InternalQuestionState[];
   currentQuestionIndex: number;
   participants: Map<string, InternalParticipant>;
-  reconnectIndex: Map<string, string>; // reconnectToken -> sessionId
+  reconnectIndex: Map<string, string>;
   dismissedReportIds: Set<string>;
   timerEndsAt: number | null;
   timerTotalMs: number;
@@ -116,7 +127,18 @@ interface InternalRoom {
 }
 
 export interface RoomStoreCallbacks {
-  onRoomUpdated: (roomCode: string) => void;
+  onFullRoomSync: (roomCode: string) => void;
+  onCountsChanged: (roomCode: string) => void;
+  onTimerChanged: (roomCode: string, delta: RoomTimerDelta) => void;
+  onReactionChanged: (roomCode: string, delta: RoomReactionDelta) => void;
+  onCommentAdded: (roomCode: string, delta: RoomCommentAddedDelta) => void;
+  onAnswerHighlighted: (roomCode: string, delta: RoomAnswerHighlightedDelta) => void;
+  onAnswerRemoved: (roomCode: string, delta: RoomAnswerRemovedDelta) => void;
+  onCommentRemoved: (roomCode: string, delta: RoomCommentRemovedDelta) => void;
+  onModAnswerPreview: (roomCode: string, delta: ModAnswerPreviewDelta) => void;
+  onModReportsChanged: (roomCode: string, reports: ReportAlert[]) => void;
+  onModParticipantsChanged: (roomCode: string, participants: ParticipantSummary[]) => void;
+  onParticipantRestricted: (roomCode: string, sessionId: string, restricted: boolean) => void;
   onParticipantKicked?: (roomCode: string, socketIds: string[]) => void;
 }
 
@@ -126,9 +148,9 @@ export interface RoomStoreConfig {
   endedTombstoneTtlMs?: number;
 }
 
-const DEFAULT_INACTIVITY_TTL_MS = 45 * 60 * 1000; // 45 minutes
-const DEFAULT_MAX_LIFETIME_MS = 3 * 60 * 60 * 1000; // 3 hours
-const DEFAULT_ENDED_TOMBSTONE_TTL_MS = 15 * 60 * 1000; // 15 minutes
+const DEFAULT_INACTIVITY_TTL_MS = 45 * 60 * 1000;
+const DEFAULT_MAX_LIFETIME_MS = 3 * 60 * 60 * 1000;
+const DEFAULT_ENDED_TOMBSTONE_TTL_MS = 15 * 60 * 1000;
 
 export class RoomStore {
   private rooms = new Map<string, InternalRoom>();
@@ -154,14 +176,14 @@ export class RoomStore {
   }
 
   private generateUniqueRoomCode(): string {
-    for (let i = 0; i < 100; i++) {
+    for (let i = 0; i < 200; i++) {
       const code = String(crypto.randomInt(100000, 1000000));
       if (!this.rooms.has(code)) return code;
     }
     throw new Error("Benzersiz oda kodu üretilemedi.");
   }
 
-  createRoom(options: { isDemo?: boolean; moderatorCodeId?: string } = {}): {
+  createRoom(options: { isDemo?: boolean } = {}): {
     roomCode: string;
     moderatorToken: string;
   } {
@@ -172,7 +194,6 @@ export class RoomStore {
     const room: InternalRoom = {
       roomCode,
       moderatorToken,
-      moderatorCodeId: options.moderatorCodeId || "unknown",
       isDemo: Boolean(options.isDemo),
       phase: "lobby",
       createdAt: now,
@@ -205,10 +226,6 @@ export class RoomStore {
     if (!room) return null;
     if (!safeTokenEqual(room.moderatorToken, moderatorToken)) return null;
     return room;
-  }
-
-  getRoomModeratorCodeId(roomCode: string): string | null {
-    return this.rooms.get(roomCode)?.moderatorCodeId ?? null;
   }
 
   private touch(room: InternalRoom): void {
@@ -246,15 +263,14 @@ export class RoomStore {
 
     if (room.phase === "answering") {
       this.transitionToDiscover(room);
-      this.callbacks.onRoomUpdated(roomCode);
+      this.callbacks.onFullRoomSync(roomCode);
     } else if (room.phase === "discover") {
       this.transitionToShare(room);
-      this.callbacks.onRoomUpdated(roomCode);
+      this.callbacks.onFullRoomSync(roomCode);
     } else if (room.phase === "share") {
-      // Share phase ends gently and waits for moderator to manually advance
       room.timerEndsAt = Date.now();
       room.timerRemainingPausedMs = 0;
-      this.callbacks.onRoomUpdated(roomCode);
+      this.callbacks.onTimerChanged(roomCode, { timer: this.getTimerState(room) });
     }
   }
 
@@ -292,14 +308,35 @@ export class RoomStore {
     };
   }
 
+  getCountsDelta(roomCode: string): RoomCountsDelta | null {
+    const room = this.rooms.get(roomCode);
+    if (!room) return null;
+    const currentQ =
+      room.currentQuestionIndex >= 0
+        ? room.activeQuestions[room.currentQuestionIndex] ?? null
+        : null;
+
+    return {
+      connectedCount: this.getConnectedCount(room),
+      submittedCount: currentQ
+        ? currentQ.answers.filter((a) => !a.removed).length
+        : 0,
+      lobbyPeers: room.phase === "lobby" ? this.getLobbyPeers(room) : undefined,
+    };
+  }
+
+  getParticipantsForModerator(roomCode: string): ParticipantSummary[] {
+    const room = this.rooms.get(roomCode);
+    if (!room) return [];
+    return this.buildParticipantSummaries(room);
+  }
+
   // ---------------------------------------------------------------------------
-  // Demo Mode Seeding (strictly optional & clearly marked)
+  // Demo Mode Seeding (optional, strictly isolated to demo rooms)
   // ---------------------------------------------------------------------------
-  private ensureDemoPersonas(room: InternalRoom): string[] {
-    const botSessionIds: string[] = [];
+  private ensureDemoPersonas(room: InternalRoom): void {
     for (let i = 0; i < DEMO_PERSONAS.length; i++) {
       const botId = `demo-bot-${i}`;
-      botSessionIds.push(botId);
       if (!room.participants.has(botId)) {
         const p = DEMO_PERSONAS[i];
         room.participants.set(botId, {
@@ -316,29 +353,6 @@ export class RoomStore {
         });
       }
     }
-    return botSessionIds;
-  }
-
-  seedDemoAnswersForCurrentQuestion(roomCode: string, moderatorToken: string): {
-    ok: boolean;
-    error?: string;
-  } {
-    const room = this.verifyModerator(roomCode, moderatorToken);
-    if (!room) return { ok: false, error: "Yetkisiz işlem veya oda bulunamadı." };
-    if (!room.isDemo) {
-      return { ok: false, error: "Demo cevapları yalnızca demo modunda eklenebilir." };
-    }
-    if (room.phase === "ended") return { ok: false, error: "Oturum sona erdi." };
-
-    this.ensureDemoPersonas(room);
-
-    if (room.currentQuestionIndex >= 0) {
-      this.seedDemoForQuestion(room, room.currentQuestionIndex);
-    }
-
-    this.touch(room);
-    this.callbacks.onRoomUpdated(roomCode);
-    return { ok: true };
   }
 
   private seedDemoForQuestion(room: InternalRoom, qIndex: number): void {
@@ -428,12 +442,11 @@ export class RoomStore {
       return {
         ok: false,
         code: "ROOM_NOT_FOUND",
-        error: "Bu kodla aktif bir oda bulunamadı. Lütfen 6 haneli oda kodunu kontrol et.",
+        error: "Bu kodla aktif bir oda bulunamadı. 6 haneli kodu kontrol et.",
       };
     }
 
     if (room.phase === "ended") {
-      // Allow recently ended room reconnection to see the celebration screen gracefully
       return {
         ok: true,
         sessionId: "ended-viewer",
@@ -457,7 +470,7 @@ export class RoomStore {
           }
           existing.socketIds.add(socketId);
           this.touch(room);
-          this.callbacks.onRoomUpdated(room.roomCode);
+          this.callbacks.onCountsChanged(room.roomCode);
           return {
             ok: true,
             sessionId: existing.sessionId,
@@ -494,7 +507,7 @@ export class RoomStore {
     room.participants.set(sessionId, participant);
     room.reconnectIndex.set(newReconnectToken, sessionId);
     this.touch(room);
-    this.callbacks.onRoomUpdated(room.roomCode);
+    this.callbacks.onCountsChanged(room.roomCode);
 
     return {
       ok: true,
@@ -510,11 +523,11 @@ export class RoomStore {
     const participant = room.participants.get(sessionId);
     if (!participant) return;
     participant.socketIds.delete(socketId);
-    this.callbacks.onRoomUpdated(roomCode);
+    this.callbacks.onCountsChanged(roomCode);
   }
 
   // ---------------------------------------------------------------------------
-  // Moderator Pre-Session Configuration & Game Controls
+  // Moderator Configuration & Game Flow Controls
   // ---------------------------------------------------------------------------
   updateConfig(
     roomCode: string,
@@ -572,7 +585,7 @@ export class RoomStore {
     }
 
     this.touch(room);
-    this.callbacks.onRoomUpdated(roomCode);
+    this.callbacks.onFullRoomSync(roomCode);
     return { ok: true };
   }
 
@@ -604,15 +617,13 @@ export class RoomStore {
 
     this.startPhaseTimer(room, room.durations.answeringSec);
     this.touch(room);
-    this.callbacks.onRoomUpdated(roomCode);
+    this.callbacks.onFullRoomSync(roomCode);
     return { ok: true };
   }
 
   private transitionToDiscover(room: InternalRoom): void {
     const qState = room.activeQuestions[room.currentQuestionIndex];
-    if (qState) {
-      qState.revealed = true;
-    }
+    if (qState) qState.revealed = true;
     room.phase = "discover";
     this.startPhaseTimer(room, room.durations.discoverSec);
     this.touch(room);
@@ -620,9 +631,7 @@ export class RoomStore {
 
   private transitionToShare(room: InternalRoom): void {
     const qState = room.activeQuestions[room.currentQuestionIndex];
-    if (qState) {
-      qState.revealed = true;
-    }
+    if (qState) qState.revealed = true;
     room.phase = "share";
     this.startPhaseTimer(room, room.durations.shareSec);
     this.touch(room);
@@ -645,7 +654,7 @@ export class RoomStore {
       this.transitionToShare(room);
     }
 
-    this.callbacks.onRoomUpdated(roomCode);
+    this.callbacks.onFullRoomSync(roomCode);
     return { ok: true };
   }
 
@@ -670,14 +679,14 @@ export class RoomStore {
 
     this.startPhaseTimer(room, room.durations.answeringSec);
     this.touch(room);
-    this.callbacks.onRoomUpdated(roomCode);
+    this.callbacks.onFullRoomSync(roomCode);
     return { ok: true };
   }
 
   controlTimer(
     roomCode: string,
     moderatorToken: string,
-    action: "pause" | "resume" | "add15" | "add30"
+    action: TimerControlAction
   ): { ok: boolean; error?: string } {
     const room = this.verifyModerator(roomCode, moderatorToken);
     if (!room) return { ok: false, error: "Yetkisiz işlem." };
@@ -702,18 +711,24 @@ export class RoomStore {
       room.timerHandle = setTimeout(() => {
         this.handleTimerExpired(room.roomCode);
       }, rem);
-    } else if (action === "add15" || action === "add30") {
-      const deltaMs = action === "add15" ? 15_000 : 30_000;
-      room.timerTotalMs += deltaMs;
+    } else if (action === "add15" || action === "add30" || action === "sub15") {
+      const deltaMs =
+        action === "add15" ? 15_000 : action === "add30" ? 30_000 : -15_000;
+
       if (room.timerPaused) {
-        room.timerRemainingPausedMs += deltaMs;
+        room.timerRemainingPausedMs = Math.max(
+          5_000,
+          room.timerRemainingPausedMs + deltaMs
+        );
+        room.timerTotalMs = Math.max(room.timerTotalMs, room.timerRemainingPausedMs);
       } else {
         const currentRem = room.timerEndsAt ? Math.max(0, room.timerEndsAt - now) : 0;
-        const nextRem = currentRem + deltaMs;
+        const nextRem = Math.max(5_000, currentRem + deltaMs);
         if (room.timerHandle) {
           clearTimeout(room.timerHandle);
         }
         room.timerEndsAt = now + nextRem;
+        room.timerTotalMs = Math.max(room.timerTotalMs, nextRem);
         room.timerHandle = setTimeout(() => {
           this.handleTimerExpired(room.roomCode);
         }, nextRem);
@@ -721,13 +736,11 @@ export class RoomStore {
     }
 
     this.touch(room);
-    this.callbacks.onRoomUpdated(roomCode);
+    // Lightweight single delta broadcast to the entire room!
+    this.callbacks.onTimerChanged(roomCode, { timer: this.getTimerState(room) });
     return { ok: true };
   }
 
-  /**
-   * Ends the session, closes all interactions, and deletes all temporary game content immediately.
-   */
   endRoom(roomCode: string, moderatorToken: string): { ok: boolean; error?: string } {
     const room = this.verifyModerator(roomCode, moderatorToken);
     if (!room) return { ok: false, error: "Yetkisiz işlem." };
@@ -745,18 +758,18 @@ export class RoomStore {
     room.currentQuestionIndex = -1;
 
     this.touch(room);
-    this.callbacks.onRoomUpdated(roomCode);
+    this.callbacks.onFullRoomSync(roomCode);
     return { ok: true };
   }
 
   // ---------------------------------------------------------------------------
-  // Participant Interactions (Answer, React, Comment, Report)
+  // Participant Interactions (Delta-broadcasted for 100-1000 user scalability!)
   // ---------------------------------------------------------------------------
   submitAnswer(
     roomCode: string,
     sessionId: string,
     rawText: string
-  ): { ok: boolean; error?: string } {
+  ): { ok: boolean; error?: string; answerText?: string } {
     const room = this.rooms.get(roomCode);
     if (!room) return { ok: false, error: "Oda bulunamadı." };
     if (room.phase !== "answering") {
@@ -822,8 +835,18 @@ export class RoomStore {
     qState.answers.push(answer);
     qState.submittedSessionIds.add(sessionId);
     this.touch(room);
-    this.callbacks.onRoomUpdated(roomCode);
-    return { ok: true };
+
+    // O(1) delta updates: count only for participants (answer text stays strictly hidden!),
+    // preview card only for the room moderator.
+    const submittedCount = qState.answers.filter((a) => !a.removed).length;
+    this.callbacks.onCountsChanged(roomCode);
+    this.callbacks.onModAnswerPreview(roomCode, {
+      questionIndex: room.currentQuestionIndex,
+      answer: this.serializeAnswer(answer, null),
+      submittedCount,
+    });
+
+    return { ok: true, answerText: cleaned };
   }
 
   toggleReaction(
@@ -853,14 +876,29 @@ export class RoomStore {
     if (!found) return { ok: false, error: "Cevap bulunamadı veya henüz açılmadı." };
 
     const bucket = found.answer.reactions[reaction];
+    let active: boolean;
     if (bucket.has(sessionId)) {
       bucket.delete(sessionId);
+      active = false;
     } else {
       bucket.add(sessionId);
+      active = true;
     }
 
     this.touch(room);
-    this.callbacks.onRoomUpdated(roomCode);
+    this.callbacks.onReactionChanged(roomCode, {
+      answerId: found.answer.id,
+      reactions: {
+        heart: found.answer.reactions.heart.size,
+        sparkle: found.answer.reactions.sparkle.size,
+        clap: found.answer.reactions.clap.size,
+        bulb: found.answer.reactions.bulb.size,
+        smile: found.answer.reactions.smile.size,
+      },
+      actorSessionId: sessionId,
+      reaction,
+      active,
+    });
     return { ok: true };
   }
 
@@ -906,7 +944,7 @@ export class RoomStore {
       return { ok: false, error: privacyCheck.reason };
     }
 
-    found.answer.comments.push({
+    const internalComment: InternalComment = {
       id: crypto.randomBytes(8).toString("hex"),
       answerId: found.answer.id,
       authorSessionId: participant.sessionId,
@@ -917,10 +955,28 @@ export class RoomStore {
       createdAt: Date.now(),
       removed: false,
       reportedBy: new Set(),
-    });
+    };
 
+    found.answer.comments.push(internalComment);
     this.touch(room);
-    this.callbacks.onRoomUpdated(roomCode);
+
+    const publicComment: CommentItem = {
+      id: internalComment.id,
+      answerId: internalComment.answerId,
+      authorSessionId: internalComment.authorSessionId,
+      nickname: internalComment.nickname,
+      avatarId: internalComment.avatarId,
+      avatarColor: internalComment.avatarColor,
+      text: internalComment.text,
+      createdAt: internalComment.createdAt,
+      reportCount: 0,
+      reportedByMe: false,
+    };
+
+    this.callbacks.onCommentAdded(roomCode, {
+      answerId: found.answer.id,
+      comment: publicComment,
+    });
     return { ok: true };
   }
 
@@ -957,12 +1013,12 @@ export class RoomStore {
     }
 
     this.touch(room);
-    this.callbacks.onRoomUpdated(roomCode);
+    this.callbacks.onModReportsChanged(roomCode, this.buildReports(room));
     return { ok: true };
   }
 
   // ---------------------------------------------------------------------------
-  // Moderator Moderation Controls
+  // Moderator Moderation Controls (Delta-broadcasted)
   // ---------------------------------------------------------------------------
   highlightAnswer(
     roomCode: string,
@@ -977,7 +1033,10 @@ export class RoomStore {
 
     found.answer.highlighted = Boolean(highlighted);
     this.touch(room);
-    this.callbacks.onRoomUpdated(roomCode);
+    this.callbacks.onAnswerHighlighted(roomCode, {
+      answerId: found.answer.id,
+      highlighted: found.answer.highlighted,
+    });
     return { ok: true };
   }
 
@@ -998,7 +1057,9 @@ export class RoomStore {
     found.answer.reportedBy.clear();
 
     this.touch(room);
-    this.callbacks.onRoomUpdated(roomCode);
+    this.callbacks.onAnswerRemoved(roomCode, { answerId: found.answer.id });
+    this.callbacks.onModReportsChanged(roomCode, this.buildReports(room));
+    this.callbacks.onCountsChanged(roomCode);
     return { ok: true };
   }
 
@@ -1020,7 +1081,11 @@ export class RoomStore {
     cmt.reportedBy.clear();
 
     this.touch(room);
-    this.callbacks.onRoomUpdated(roomCode);
+    this.callbacks.onCommentRemoved(roomCode, {
+      answerId: found.answer.id,
+      commentId: cmt.id,
+    });
+    this.callbacks.onModReportsChanged(roomCode, this.buildReports(room));
     return { ok: true };
   }
 
@@ -1033,7 +1098,7 @@ export class RoomStore {
     if (!room) return { ok: false, error: "Yetkisiz işlem." };
     room.dismissedReportIds.add(reportId);
     this.touch(room);
-    this.callbacks.onRoomUpdated(roomCode);
+    this.callbacks.onModReportsChanged(roomCode, this.buildReports(room));
     return { ok: true };
   }
 
@@ -1056,10 +1121,20 @@ export class RoomStore {
       const socketsToDisconnect = Array.from(participant.socketIds);
       participant.socketIds.clear();
       this.callbacks.onParticipantKicked?.(roomCode, socketsToDisconnect);
+      this.callbacks.onCountsChanged(roomCode);
+    } else {
+      this.callbacks.onParticipantRestricted(
+        roomCode,
+        targetSessionId,
+        participant.restricted
+      );
+      this.callbacks.onModParticipantsChanged(
+        roomCode,
+        this.buildParticipantSummaries(room)
+      );
     }
 
     this.touch(room);
-    this.callbacks.onRoomUpdated(roomCode);
     return { ok: true };
   }
 
@@ -1153,6 +1228,87 @@ export class RoomStore {
     return count;
   }
 
+  private getLobbyPeers(room: InternalRoom): LobbyPeer[] {
+    const peers: LobbyPeer[] = [];
+    for (const p of room.participants.values()) {
+      if (p.kicked || (p.socketIds.size === 0 && !p.isDemoBot)) continue;
+      peers.push({
+        sessionId: p.sessionId,
+        nickname: p.nickname,
+        avatarId: p.avatarId,
+        avatarColor: p.avatarColor,
+      });
+      if (peers.length >= MAX_LOBBY_PEERS_IN_SNAPSHOT) break;
+    }
+    return peers;
+  }
+
+  private buildReports(room: InternalRoom): ReportAlert[] {
+    const reports: ReportAlert[] = [];
+    for (let qIdx = 0; qIdx < room.activeQuestions.length; qIdx++) {
+      const q = room.activeQuestions[qIdx];
+      for (const ans of q.answers) {
+        if (ans.removed) continue;
+        const ansRepId = `answer:${ans.id}`;
+        if (ans.reportedBy.size > 0 && !room.dismissedReportIds.has(ansRepId)) {
+          reports.push({
+            id: ansRepId,
+            targetType: "answer",
+            targetId: ans.id,
+            answerId: ans.id,
+            questionIndex: qIdx,
+            authorSessionId: ans.authorSessionId,
+            authorNickname: ans.nickname,
+            contentPreview: ans.text,
+            reportCount: ans.reportedBy.size,
+            createdAt: ans.createdAt,
+          });
+        }
+
+        for (const cmt of ans.comments) {
+          if (cmt.removed) continue;
+          const cmtRepId = `comment:${cmt.id}`;
+          if (cmt.reportedBy.size > 0 && !room.dismissedReportIds.has(cmtRepId)) {
+            reports.push({
+              id: cmtRepId,
+              targetType: "comment",
+              targetId: cmt.id,
+              answerId: ans.id,
+              questionIndex: qIdx,
+              authorSessionId: cmt.authorSessionId,
+              authorNickname: cmt.nickname,
+              contentPreview: cmt.text,
+              reportCount: cmt.reportedBy.size,
+              createdAt: cmt.createdAt,
+            });
+          }
+        }
+      }
+    }
+    return reports;
+  }
+
+  private buildParticipantSummaries(room: InternalRoom): ParticipantSummary[] {
+    const currentQ =
+      room.currentQuestionIndex >= 0
+        ? room.activeQuestions[room.currentQuestionIndex] ?? null
+        : null;
+
+    return Array.from(room.participants.values())
+      .filter((p) => !p.kicked)
+      .map((p) => ({
+        sessionId: p.sessionId,
+        nickname: p.nickname,
+        avatarId: p.avatarId,
+        avatarColor: p.avatarColor,
+        connected: p.socketIds.size > 0 || Boolean(p.isDemoBot),
+        restricted: p.restricted,
+        hasAnsweredCurrent: currentQ
+          ? currentQ.submittedSessionIds.has(p.sessionId)
+          : false,
+      }));
+  }
+
   private buildEndedParticipantSnapshot(room: InternalRoom): ParticipantRoomSnapshot {
     return {
       roomCode: room.roomCode,
@@ -1160,6 +1316,7 @@ export class RoomStore {
       phase: "ended",
       connectedCount: 0,
       submittedCount: 0,
+      lobbyPeers: [],
       currentQuestionIndex: -1,
       totalQuestions: 0,
       currentQuestion: null,
@@ -1197,7 +1354,6 @@ export class RoomStore {
         ? room.activeQuestions[room.currentQuestionIndex] ?? null
         : null;
 
-    // STRICT PRIVACY: Only serialize questions whose revealed === true!
     const revealedQuestions: RevealedQuestionView[] = [];
     for (let i = 0; i < room.activeQuestions.length; i++) {
       const q = room.activeQuestions[i];
@@ -1226,6 +1382,7 @@ export class RoomStore {
       submittedCount: currentQ
         ? currentQ.answers.filter((a) => !a.removed).length
         : 0,
+      lobbyPeers: room.phase === "lobby" ? this.getLobbyPeers(room) : [],
       currentQuestionIndex: room.currentQuestionIndex,
       totalQuestions:
         room.phase === "lobby"
@@ -1279,62 +1436,6 @@ export class RoomStore {
       })
     );
 
-    const reports: ReportAlert[] = [];
-    for (let qIdx = 0; qIdx < room.activeQuestions.length; qIdx++) {
-      const q = room.activeQuestions[qIdx];
-      for (const ans of q.answers) {
-        if (ans.removed) continue;
-        const ansRepId = `answer:${ans.id}`;
-        if (ans.reportedBy.size > 0 && !room.dismissedReportIds.has(ansRepId)) {
-          reports.push({
-            id: ansRepId,
-            targetType: "answer",
-            targetId: ans.id,
-            answerId: ans.id,
-            questionIndex: qIdx,
-            authorSessionId: ans.authorSessionId,
-            authorNickname: ans.nickname,
-            contentPreview: ans.text,
-            reportCount: ans.reportedBy.size,
-            createdAt: ans.createdAt,
-          });
-        }
-
-        for (const cmt of ans.comments) {
-          if (cmt.removed) continue;
-          const cmtRepId = `comment:${cmt.id}`;
-          if (cmt.reportedBy.size > 0 && !room.dismissedReportIds.has(cmtRepId)) {
-            reports.push({
-              id: cmtRepId,
-              targetType: "comment",
-              targetId: cmt.id,
-              answerId: ans.id,
-              questionIndex: qIdx,
-              authorSessionId: cmt.authorSessionId,
-              authorNickname: cmt.nickname,
-              contentPreview: cmt.text,
-              reportCount: cmt.reportedBy.size,
-              createdAt: cmt.createdAt,
-            });
-          }
-        }
-      }
-    }
-
-    const participants: ParticipantSummary[] = Array.from(room.participants.values())
-      .filter((p) => !p.kicked)
-      .map((p) => ({
-        sessionId: p.sessionId,
-        nickname: p.nickname,
-        avatarId: p.avatarId,
-        avatarColor: p.avatarColor,
-        connected: p.socketIds.size > 0 || Boolean(p.isDemoBot),
-        restricted: p.restricted,
-        hasAnsweredCurrent: currentQ
-          ? currentQ.submittedSessionIds.has(p.sessionId)
-          : false,
-      }));
-
     return {
       roomCode: room.roomCode,
       isDemo: room.isDemo,
@@ -1358,33 +1459,20 @@ export class RoomStore {
       questions: room.draftQuestions.map((q) => ({ ...q })),
       durations: { ...room.durations },
       allQuestionsData,
-      participants,
-      reports,
+      participants: this.buildParticipantSummaries(room),
+      reports: this.buildReports(room),
       timer: this.getTimerState(room),
       endedAt: room.endedAt,
     };
   }
 
-  getParticipantSessionSocketPairs(
-    roomCode: string
-  ): Array<{ sessionId: string; socketIds: string[] }> {
+  getSocketIdsForParticipant(roomCode: string, sessionId: string): string[] {
     const room = this.rooms.get(roomCode);
     if (!room) return [];
-    const pairs: Array<{ sessionId: string; socketIds: string[] }> = [];
-    for (const p of room.participants.values()) {
-      if (p.socketIds.size > 0) {
-        pairs.push({
-          sessionId: p.sessionId,
-          socketIds: Array.from(p.socketIds),
-        });
-      }
-    }
-    return pairs;
+    const p = room.participants.get(sessionId);
+    return p ? Array.from(p.socketIds) : [];
   }
 
-  /**
-   * Automatically removes expired/abandoned rooms and ended room tombstones.
-   */
   sweepExpiredRooms(now = Date.now()): number {
     let removed = 0;
     for (const [roomCode, room] of this.rooms.entries()) {
