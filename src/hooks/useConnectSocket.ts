@@ -165,7 +165,9 @@ export function useConnectSocket() {
   );
 
   useEffect(() => {
-    const socket = io({
+    const backendUrl =
+      (import.meta.env.VITE_BACKEND_URL as string | undefined)?.trim() || undefined;
+    const socket = io(backendUrl, {
       transports: ["websocket", "polling"],
       reconnection: true,
       reconnectionAttempts: Infinity,
