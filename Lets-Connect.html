@@ -1,0 +1,132 @@
+<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Let's Connect! • UP School BGK ’27</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f8ff;color:#101e48;font:600 16px "Segoe UI",sans-serif}main{width:min(94%,1440px);margin:auto;min-height:100svh;display:flex;flex-direction:column;padding:clamp(12px,3vh,36px) 0;gap:clamp(15px,3vh,36px)}header,footer,.group,button,.brand,.badge{display:flex;align-items:center;gap:12px}header,footer{justify-content:space-between}.brand{font-size:21px;font-weight:800;letter-spacing:-1px}.brand b{background:#104df5;color:white;padding:8px;border-radius:11px;letter-spacing:-1px}.brand small{border-left:1px solid #bdc9e3;padding-left:14px;letter-spacing:0;font-size:14px;color:#46557a}button,select{font:inherit;color:inherit;background:white;border:1px solid #d4dff3;border-radius:16px;min-height:48px;padding:0 18px;cursor:pointer;justify-content:center}button:hover{background:#e7efff}button:active{transform:scale(.97)}button:disabled{opacity:.44;cursor:default}button svg{width:22px;height:22px;stroke:currentColor;stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round}.icon{padding:0;width:48px}.primary{background:#104df5;color:white;border:none;min-height:56px;padding:0 26px}.primary:hover{background:#083bc8}
+section{position:relative;isolation:isolate;overflow:hidden;flex:1;min-height:390px;border-radius:36px;background:#104df5;color:white;display:grid;place-items:center;text-align:center;padding:72px 5% 96px}section:before{content:"";position:absolute;inset:0;z-index:-2;background:linear-gradient(#ffffff0c 1px,transparent 1px),linear-gradient(90deg,#ffffff0c 1px,transparent 1px);background-size:64px 64px;mask-image:radial-gradient(transparent,#000)}
+.art{position:absolute;width:min(23vw,36vh);z-index:-1;bottom:-4%;left:-3%;transform:rotate(-16deg)}.right{left:auto;right:-3%;transform:rotate(13deg)}.spark{position:absolute;top:13%;left:10%;width:6%;color:#ffbfe3}.other{left:auto;right:11%;top:20%;width:4%;color:#dafa65}
+h1{font-size:clamp(34px,min(5.3vw,9vh),86px);letter-spacing:-.045em;line-height:1.1;margin:26px auto;text-wrap:balance;max-width:17em;overflow-wrap:anywhere}.intro h1{font:900 clamp(44px,min(9vw,16vh),150px)/1 Arial,sans-serif;letter-spacing:-.08em}.intro em{color:#dcff65;font-style:normal}#body{width:90%}.badge{display:inline-flex;justify-content:center;text-transform:uppercase;letter-spacing:2px;font-size:14px;color:#dcff65}.sub{font-weight:500;font-size:clamp(16px,1.7vw,25px);margin:auto;max-width:75%;text-wrap:balance}.start{margin:34px auto 0;background:#dcff65;border:0;color:#101e48;min-height:62px;padding:0 32px;font-size:19px;border-radius:32px}.start:hover{background:#eeffa8}.track{position:absolute;bottom:9%;display:flex;gap:7px;width:42%}.track i{flex:1;height:7px;background:#ffffff4d;border-radius:9px}.track .lit{background:#dcff65}.clock{font-size:26px;font-variant-numeric:tabular-nums;font-weight:750}.urgent{color:#bd294d}footer{min-height:56px}.meta{margin:auto;color:#4a597b;text-align:center}.meta b{color:#104df5}dialog{width:min(94%,580px);max-height:88svh;border:none;border-radius:24px;color:inherit;padding:24px}dialog::backdrop{background:#07194099}h2{margin:0}label{display:flex;align-items:center;justify-content:space-between;margin:16px 0}textarea{width:100%;font:400 16px/1.55 "Segoe UI";padding:12px;border:1px solid #becce5;border-radius:12px;resize:vertical}p{font-weight:400} [hidden]{display:none!important}#line{position:absolute;top:0;left:0;height:6px;background:#dcff65}button:focus-visible{outline:3px solid #ff8bc1;outline-offset:2px}
+@media(max-width:760px){.brand small,.label{display:none}.group,header,footer{gap:6px}button{padding:0 10px;font-size:14px}.primary{padding:0 14px}.clock{font-size:21px}section{border-radius:24px;padding:68px 3% 100px}.art{width:32vw}.spark{width:10%;top:6%}.other{width:7%;top:9%}.sub{max-width:96%}.track{width:36%}footer{flex-wrap:wrap;justify-content:center;gap:12px}.intro h1{font-size:clamp(52px,14vw,92px)}.badge{font-size:12px}.icon{width:44px;min-height:44px}}
+@media(max-height:580px) and (min-width:761px){section{min-height:245px;padding:28px 4% 45px}h1{margin:12px auto}.start{margin-top:14px;min-height:46px}.art{width:18vw}}
+dialog{width:min(94%,660px);padding:20px}#modes{display:flex;margin:14px 0;background:#edf3ff;border-radius:14px;padding:4px}#modes button{flex:1;border:0;background:none;min-height:40px;border-radius:11px;padding:0 6px}#modes [aria-pressed=true]{background:#104df5;color:white}#clear{color:#104df5;min-height:34px;font-size:14px;border:none}#search{width:100%;padding:10px 12px;border:1px solid #cbd7ef;border-radius:12px;font:inherit;margin:6px 0}#list{max-height:32vh;overflow:auto;overscroll-behavior:contain}#list label{font-size:15px;line-height:1.4;cursor:pointer;justify-content:flex-start;gap:10px;padding:10px;margin:3px 0;border-radius:10px}#list label:hover{background:#f5f8ff}#list label:has(:checked){background:#eaf1ff;color:#0b43d3}input[type=checkbox]{width:19px;height:19px;flex:none;accent-color:#104df5}#estimate,summary{font-size:14px;color:#46557a;margin:10px 0}summary{cursor:pointer}#warn{color:#b22b47;margin:8px 0}dialog footer{background:white;position:sticky;bottom:-20px;padding:8px 0}#save:disabled{cursor:default} @media(max-width:760px){#settings .label{display:inline}#settings{font-size:13px}#settings svg{display:none}.brand{gap:6px;font-size:17px}dialog{padding:13px}dialog footer{bottom:-13px}}
+</style>
+<main><header><div class="brand"><b>UP</b> School <small>Birbirini Geliştiren Kadınlar ’27</small></div><div class="group"><button id="settings" title="Soruları seç ve süreyi ayarla"><svg viewBox="0 0 24 24"><path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></svg><span class="label">Soruları seç</span></button><button class="icon" id="full" title="Tam ekran"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button></div></header>
+<section><div id="line"></div>
+<svg class="art" viewBox="0 0 240 230"><path fill="#dcff65" d="M120 0l20 46 44-30-7 54 55-5-34 42 42 27-52 12 19 51-51-20-11 53-31-44-38 40-3-54-54 10 27-45-46-22 49-19-26-47 53 13 2-54 34 40Z"/><g fill="#101e48"><ellipse cx="104" cy="97" rx="7" ry="17"/><ellipse cx="148" cy="97" rx="7" ry="17"/></g><path d="M92 126q30 47 69 0" stroke="#101e48" stroke-width="6" fill="none" stroke-linecap="round"/></svg>
+<svg class="art right" viewBox="0 0 240 230"><g fill="#ffb5dd"><circle cx="120" cy="53" r="49" transform="rotate(0 120 120)"/><circle cx="120" cy="53" r="49" transform="rotate(45 120 120)"/><circle cx="120" cy="53" r="49" transform="rotate(90 120 120)"/><circle cx="120" cy="53" r="49" transform="rotate(135 120 120)"/><circle cx="120" cy="53" r="49" transform="rotate(180 120 120)"/><circle cx="120" cy="53" r="49" transform="rotate(225 120 120)"/><circle cx="120" cy="53" r="49" transform="rotate(270 120 120)"/><circle cx="120" cy="53" r="49" transform="rotate(315 120 120)"/></g><circle cx="120" cy="120" r="65" fill="#ffb5dd"/><ellipse cx="91" cy="101" rx="7" ry="17" fill="#101e48"/><path d="M126 102q15-19 27 0m-68 25q30 43 63 0" stroke="#101e48" stroke-width="6" fill="none" stroke-linecap="round"/></svg>
+<svg class="spark" viewBox="0 0 80 80"><path fill="currentColor" d="M40 0Q43 37 80 40Q43 43 40 80Q37 43 0 40Q37 37 40 0"/></svg><svg class="spark other" viewBox="0 0 80 80"><path fill="currentColor" d="M40 0Q43 37 80 40Q43 43 40 80Q37 43 0 40Q37 37 40 0"/></svg>
+<div id="body" aria-live="polite"><div class="badge" id="tag"></div><h1 id="question"></h1><div id="subtitle" class="sub"></div><button class="start" id="start"></button></div><div class="track" id="progress"></div></section>
+<footer id="controls"><button id="back">← Önceki</button><div class="group"><span class="clock" id="timer"></span><button class="icon" id="pause"></button><button id="extra">+15 sn</button></div><button class="primary" id="next"></button></footer><footer id="info"><div class="meta"></div></footer></main>
+<dialog id="modal"><form id="form"><header><h2>Tur ayarları</h2><button type="button" class="icon" id="cancel" title="Kapat">✕</button></header>
+<div id="modes"><button type="button" id="random">Rastgele çek</button><button type="button" id="manual">Kendim seçeyim</button></div>
+<label id="amount">Soru sayısı<select id="count"></select></label><label>Soru başına süre<select id="duration"><option value="30">30 sn</option><option value="45">45 sn</option><option value="60">60 sn</option><option value="90">90 sn</option><option value="120">120 sn</option></select></label>
+<div id="picker"><header><strong id="total"></strong><button type="button" id="clear">Seçimi temizle</button></header>
+<input id="search" type="search" placeholder="Sorularda ara" aria-label="Sorularda ara"><div id="list"></div></div>
+<p id="estimate"></p>
+<details id="editor"><summary>Soru havuzunu düzenle</summary><p>Her satıra bir soru yaz. Değiştirdiğin soruyu yeniden seçebilirsin.</p><textarea id="pool" rows="5" aria-label="Soru havuzu"></textarea></details><p id="warn" role="alert"></p><footer><button type="button" id="reset">Varsayılanlar</button><button class="primary" id="save">Kaydet</button></footer></form></dialog>
+<script>
+const defaults=["Bir süper gücün olsaydı ne olmasını isterdin?","Seni en çok mutlu eden aktivite nedir?","Herkese önerebileceğin bir film, kitap veya dizi ne olurdu?","Bir günlüğüne istediğin herhangi bir mesleği deneyimleyebilseydin hangisini seçerdin?","Teknolojiyle çözmek istediğin bir problem ne olurdu?","Bir girişim ekibinde hangi yeteneğinle katkı sağlamak isterdin?","Bu toplulukta hangi beceriyi geliştirmek istiyorsun?","Birlikte öğrenebileceğimiz bir konu öner!","Hayatının şu anki bölümüne bir film adı verseydin ne olurdu?","Birbirimize verebileceğimiz en güzel motivasyon tavsiyesi ne olurdu?"];
+const $=id=>document.getElementById(id);
+const original=defaults.slice();
+defaults.push(...["Bugünkü ruh halini bir şarkıyla anlatsan hangisini seçerdin?","Son zamanlarda seni güldüren küçük bir şey neydi?","Bir hafta boyunca tek bir hobiyle uğraşsan ne seçerdin?","Bir günlüğüne hangi kurgusal dünyada yaşamak isterdin?","Boş bir öğleden sonran var. İlk ne yaparsın?","Bir müze açsan içinde neler sergilerdin?","Çocukken büyüyünce ne olmak isterdin?","Bir robot senin için tek bir işi yapabilseydi bu ne olurdu?","Son öğrendiğin ve hemen birine anlatmak istediğin şey neydi?","Bu gruba beş dakikada ne öğretebilirsin?","Birlikte bir atölye düzenlesek konusu ne olsun isterdin?","Bir ekipte seni en çok hangi görev heyecanlandırır?","Yeni bir ortama girdiğinde seni ne rahatlatır?","Bir ekip arkadaşının hangi davranışı sana desteklendiğini hissettirir?","Bu odada seninle aynı merakı paylaşan birini bulsan ona ne sorardın?","Birlikte bir sosyal sorumluluk projesi başlatsak nereden başlardın?","Bir uygulama tasarlasan hangi günlük işi kolaylaştırırdın?","Yapay zekâyla bir şey üretmek için bir saatin olsa ne yapardın?","Bir icadın ortaya çıkışına tanık olsan hangisini seçerdin?","Henüz denemediğin ama merak ettiğin bir teknoloji var mı?","Son zamanlarda başardığın hangi küçük şeyle gurur duyuyorsun?","Bir yıl önceki kendine tek cümleyle ne söylemek isterdin?","Bir konuda acemi olmak sana en son ne zaman keyif verdi?","Yoğun bir günün ardından enerjini nasıl toplarsın?","Başlamayı ertelediğin bir şeye bugün nasıl küçük bir adım atabilirsin?","Bir gününü çalışmalarını merak ettiğin biriyle geçirsen kimi seçerdin?","BGK’nın sonunda hangi konuda daha cesur olmak istersin?","Bu programdan bir arkadaşınla hangi projeyi hayata geçirmek isterdin?","Birlikte öğrenmeyi senin için eğlenceli kılan ne?","Bu gruba bir takım adı versen ne olurdu?"]);
+let selected=null,draft=new Set();
+let pool=defaults,count=5,duration=60,deck=[],index=-1,running=false,left=0,end=0,resume=false;
+try{const s=JSON.parse(localStorage.getItem('upBGK27'));if(s&&Array.isArray(s.pool)&&s.pool.every(x=>typeof x==='string')&&s.count>=1&&s.count<=s.pool.length&&[30,45,60,90,120].includes(s.duration))({pool,count,duration}=s)}catch{}
+try{
+ const s=JSON.parse(localStorage.getItem('upBGK27'));
+ if(s&&!s.version)pool=[...new Set([...pool,...defaults.slice(original.length)])];
+ if(Array.isArray(s?.selected)&&s.selected.length&&s.selected.every(q=>pool.includes(q)))selected=s.selected;
+}catch{}
+const arrow='<svg viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></svg>';
+function active(){return index>=0&&index<deck.length}
+function tick(){
+ if(!active())return;
+ if(running)left=Math.max(0,end-performance.now());
+ if(!left)running=false;
+ let s=Math.ceil(left/1000);
+ $('timer').textContent=[Math.floor(s/60),s%60].map(n=>String(n).padStart(2,'0')).join(':');
+ $('timer').classList.toggle('urgent',s<=10);
+ $('line').style.width=Math.min(100,left/(duration*10))+'%';
+ $('pause').title=running?'Duraklat':left?'Devam et':'Süreyi yeniden başlat';
+ $('pause').setAttribute('aria-label',$('pause').title);
+ let icon=running?'Ⅱ':left?'▶':'↻';
+ if($('pause').textContent!==icon)$('pause').textContent=icon;
+ $('tag').textContent='Soru '+(index+1)+' / '+deck.length+(left?'':'  •  Süre doldu');
+}
+function toggle(){if(running){tick();running=false}else{if(!left)left=duration*1000;end=performance.now()+left;running=true}tick()}
+function render(){
+ running=false;
+ let game=active(),first=index<0;
+ $('controls').hidden=!game;$('info').hidden=game;$('start').hidden=game;
+ $('body').className=first?'intro':'';
+ $('progress').replaceChildren();$('line').style.width='0';
+ $('subtitle').textContent='';
+ $('question').style.fontSize='';
+ if(game){
+ $('question').textContent=deck[index];
+ if(deck[index].length>70)$('question').style.fontSize='clamp(26px,min(4.3vw,7.5vh),65px)';
+ $('back').disabled=index===0;
+ $('next').innerHTML=(index===deck.length-1?'Bitir':'Sonraki soru')+arrow;
+ deck.forEach((_,i)=>{let mark=document.createElement('i');if(i<=index)mark.className='lit';$('progress').append(mark)});
+ left=duration*1000;toggle();
+ }else{
+ $('tag').textContent=first?'BGK ’27  /  Tanışma oyunu':'Tur tamamlandı';
+ $('question').innerHTML=first?'Let’s Connect<em>!</em>':'Yeni insanlar, yeni ortak noktalar!';
+ $('subtitle').textContent=first?'Bir soru, bir sürü hikâye. Hadi tanışalım!':'Birlikte keşfettiğimiz için teşekkürler.';
+ $('start').innerHTML=(first?'İlk soruyu çek':'Yeniden oyna')+arrow;
+ document.querySelector('.meta').innerHTML='<b>'+(selected?selected.length+' seçili':count+' rastgele')+' soru</b> &nbsp; • &nbsp; Her soru '+duration+' saniye';
+ }
+ if(!matchMedia('(prefers-reduced-motion: reduce)').matches)$('body').animate([{opacity:0,transform:'translateY(12px)'},{opacity:1,transform:'none'}],{duration:280});
+}
+$('start').onclick=()=>{deck=(selected||pool).slice();for(let i=deck.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[deck[i],deck[j]]=[deck[j],deck[i]]}deck=deck.slice(0,selected?selected.length:count);index=0;render()};
+$('next').onclick=()=>{if(active()){index++;render()}};
+$('back').onclick=()=>{if(active()&&index>0){index--;render()}};
+$('pause').onclick=toggle;
+$('extra').onclick=()=>{tick();if(!left){left=15000;toggle()}else{left+=15000;end+=15000;tick()}};
+$('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{alert('Tam ekran için F11 tuşunu kullanabilirsin.')}};
+function questions(){return [...new Set($('pool').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean))]}
+function options(n){let size=questions().length;$('count').replaceChildren();for(let i=1;i<=size;i++)$('count').add(new Option(i,i));$('count').value=Math.min(n||1,size)}
+let manual=false;
+function summary(){
+ const n=manual?draft.size:Number($('count').value),secs=n*Number($('duration').value);
+ $('total').textContent=draft.size+' / '+questions().length+' soru seçildi';
+ $('estimate').textContent=n?('Toplam '+Math.floor(secs/60)+' dk '+(secs%60?secs%60+' sn ':'')+' · Sorular karışık sırayla gelir.'):'En az bir soru seç.';
+ $('save').disabled=!n;
+}
+function list(){
+ const term=$('search').value.trim().toLocaleLowerCase('tr');
+ $('list').replaceChildren();
+ for(const q of questions()){
+ if(!q.toLocaleLowerCase('tr').includes(term))continue;
+ const label=document.createElement('label'),box=document.createElement('input');
+ box.type='checkbox';box.checked=draft.has(q);
+ box.onchange=()=>{if(box.checked)draft.add(q);else draft.delete(q);summary()};
+ label.append(box,q);$('list').append(label);
+ }
+ if(!$('list').children.length)$('list').textContent='Eşleşen soru yok.';
+ $('list').scrollTop=0;summary();
+}
+function mode(m){
+ manual=m;$('picker').hidden=!m;$('amount').hidden=m;
+ $('manual').setAttribute('aria-pressed',m);$('random').setAttribute('aria-pressed',!m);list()
+}
+$('manual').onclick=()=>mode(true);$('random').onclick=()=>mode(false);
+$('search').oninput=list;$('clear').onclick=()=>{draft.clear();list()};
+$('duration').onchange=$('count').onchange=summary;
+function fill(p,n,d,sel){
+ $('pool').value=p.join('\n');options(n);$('duration').value=d;$('warn').textContent='';
+ $('search').value='';$('editor').open=false;draft=new Set(sel||[]);mode(!!sel)
+}
+$('pool').oninput=()=>{options(Number($('count').value));draft=new Set([...draft].filter(q=>questions().includes(q)));list()};
+$('settings').onclick=()=>{resume=running;if(running)toggle();fill(pool,count,duration,selected);$('save').textContent=active()?'Kaydet ve başa dön':'Kaydet';$('modal').showModal()};
+$('reset').onclick=()=>fill(defaults,5,60);
+$('cancel').onclick=()=>$('modal').close();
+$('modal').onclose=()=>{if(resume&&active()&&left)toggle()};
+$('form').onsubmit=e=>{e.preventDefault();let p=questions();if(!p.length||p.some(x=>x.length>180)||p.length>50){$('warn').textContent='1–50 soru gir. Her soru en fazla 180 karakter olabilir.';return}
+ selected=manual?[...draft]:null;pool=p;count=Number($('count').value);duration=Number($('duration').value);
+ try{localStorage.setItem('upBGK27',JSON.stringify({pool,count,duration,selected,version:2}))}catch{}
+ resume=false;$('modal').close();index=-1;render()};
+document.onkeydown=e=>{if($('modal').open||e.altKey||e.ctrlKey||e.metaKey||e.repeat)return;
+ if(e.key==='ArrowRight')(active()?$('next'):$('start')).click();
+ if(e.key==='ArrowLeft'&&active())$('back').click();
+ if(e.code==='Space'&&active()&&!e.target.closest('button')){e.preventDefault();toggle()}};
+setInterval(()=>{if(running)tick()},100);render();
+</script></html>
